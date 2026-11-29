@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "詞野 Lexifield",
+  "short_name": "詞野",
+  "description": "把英文教材整理成隨身單字卡，朗讀例句、回顧重點，練習回想。",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#234f40",
+  "background_color": "#f7f8f4",
+  "icons": [
+    {
+      "src": "icons/app-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/app-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

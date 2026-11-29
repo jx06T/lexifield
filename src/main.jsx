@@ -1,0 +1,343 @@
+import React, { useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  BookOpen,
+  BookOpenText,
+  Check,
+  ChevronsUpDown,
+  GraduationCap,
+  HardDrive,
+  LayoutGrid,
+  Layers2,
+  LibraryBig,
+  List,
+  Plus,
+  SlidersHorizontal,
+  Sprout,
+  X,
+} from 'lucide-react'
+import { Dialog, Importer, Settings } from './Dialogs.jsx'
+import { loadLibrary, loadProgress, readCustomDecks, save } from './library.js'
+import { IndexList, Study } from './Study.jsx'
+import { Quiz, Summary } from './Review.jsx'
+import { useSpeech } from './Speech.jsx'
+import './styles.css'
+
+const tabs = [
+  ['study', '單字卡', Layers2],
+  ['review', '總整理', BookOpenText],
+  ['quiz', '回想測驗', GraduationCap],
+]
+
+function ModeNavigation({ page, onChange, children }) {
+  return (
+    <nav aria-label="學習模式">
+      {tabs.map(([key, label, Icon]) => (
+        <button
+          key={key}
+          aria-current={page === key ? 'page' : undefined}
+          onClick={() => onChange(key)}
+        >
+          <Icon size={18} />
+          {label}
+        </button>
+      ))}
+      {children}
+    </nav>
+  )
+}
+
+function App() {
+  const [initial] = useState(loadLibrary)
+  const [decks, setDecks] = useState(initial.decks)
+  const [id, setId] = useState(initial.id)
+  const deck = decks.find((d) => d.id === id).data
+  const [progress, setProgress] = useState(() =>
+    loadProgress(id, deck.words.length),
+  )
+  const [settings, setSettings] = useState(initial.settings)
+  const [page, setPage] = useState('study')
+  const [dialog, setDialog] = useState('')
+  const [notice, notify] = useState(initial.error || '')
+  const [storeFailed, setStoreFailed] = useState(!!initial.error)
+  const audio = useSpeech(settings, notify)
+  useEffect(() => {
+    if (notice) {
+      const t = setTimeout(() => notify(''), 7000)
+      return () => clearTimeout(t)
+    }
+  }, [notice])
+  function persist(key, value) {
+    try {
+      save(key, value)
+      setStoreFailed(false)
+      return true
+    } catch {
+      setStoreFailed(true)
+      notify('本機儲存失敗，請確認瀏覽器可儲存資料且空間足夠。')
+      return false
+    }
+  }
+  function updateProgress(next) {
+    setProgress(next)
+    persist('progress.' + id, next)
+  }
+  function go(index) {
+    if (index < 0 || index >= deck.words.length) return
+    audio.stop()
+    updateProgress({ ...progress, index })
+    if (page !== 'study') window.scrollTo(0, 0)
+    setPage('study')
+    setDialog('')
+  }
+  function selectDeck(d) {
+    audio.stop()
+    setId(d.id)
+    persist('active', d.id)
+    setProgress(loadProgress(d.id, d.data.words.length))
+    setPage('study')
+    setDialog('')
+  }
+  function importDeck(data) {
+    let custom
+    try {
+      custom = readCustomDecks()
+    } catch {
+      return '本機教材無法讀取。請先檢查瀏覽器儲存設定。'
+    }
+    const existing = [decks[0], ...custom].find(
+      (d) => JSON.stringify(d.data) === JSON.stringify(data),
+    )
+    if (existing) {
+      setDecks([decks[0], ...custom])
+      selectDeck(existing)
+      notify('已開啟相同教材，保留原有進度。')
+      return
+    }
+    const d = {
+      id:
+        globalThis.crypto?.randomUUID?.() ||
+        String(Date.now()) + '-' + Math.random().toString(36).slice(2),
+      data,
+    }
+    if (!persist('decks', [...custom, d]))
+      return '教材未能儲存，貼上的內容仍在此處。'
+    setDecks([decks[0], ...custom, d])
+    selectDeck(d)
+    notify('教材已加入本機。')
+  }
+  function changePage(p) {
+    audio.stop()
+    if (p !== page) window.scrollTo(0, 0)
+    setPage(p)
+    setDialog('')
+  }
+  function close() {
+    audio.stop()
+    setDialog('')
+  }
+  const titles = {
+    settings: '朗讀設定',
+    import: '匯入教材',
+    index: '本輪單字',
+    decks: '切換教材',
+    menu: '學習選單',
+  }
+  return (
+    <>
+      <header className="app-header">
+        <div className="header-inner">
+          <div className="brand">
+            <span className="brand-icon">
+              <BookOpen size={29} />
+              <Sprout className="sprout" size={13} />
+            </span>
+            <span>詞野</span>
+            <i>Lexifield</i>
+          </div>
+          <div className="header-actions">
+            <button
+              aria-label="朗讀設定"
+              className="setting-button"
+              onClick={() => setDialog('settings')}
+            >
+              <SlidersHorizontal size={17} />
+              <span>朗讀設定</span>
+            </button>
+            <button
+              className="primary import-button"
+              onClick={() => setDialog('import')}
+            >
+              <Plus size={17} />
+              匯入教材
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className={page === 'study' ? 'shell study-shell' : 'shell'}>
+        <section className="cover" aria-label="目前教材">
+          <div className="cover-copy">
+            <button
+              aria-label="目前教材"
+              className="deck-picker"
+              onClick={() => setDialog('decks')}
+            >
+              <LibraryBig size={14} />
+              <span>目前教材</span>
+              <ChevronsUpDown size={13} />
+            </button>
+            <h1>
+              {deck.title.split(/[｜|]/).map((part, i) => (
+                <React.Fragment key={i}>
+                  {i > 0 && <span className="title-divider">/</span>}
+                  {part}
+                </React.Fragment>
+              ))}
+            </h1>
+            <div className="cover-meta">
+              <span>
+                <Layers2 size={16} />
+                {deck.words.length} 個單字
+              </span>
+              {deck.range && (
+                <>
+                  <i />
+                  <span>編號 {deck.range}</span>
+                </>
+              )}
+            </div>
+            <div className="cover-actions">
+              <button
+                aria-label="朗讀設定"
+                onClick={() => setDialog('settings')}
+              >
+                <SlidersHorizontal size={18} />
+              </button>
+              <button aria-label="匯入教材" onClick={() => setDialog('import')}>
+                <Plus size={21} />
+              </button>
+            </div>
+          </div>
+        </section>
+        <div className="workbar">
+          <ModeNavigation page={page} onChange={changePage} />
+          <span className="local-status">
+            <HardDrive size={14} />
+            {storeFailed ? '儲存異常' : '本機儲存'}
+          </span>
+        </div>
+        {page === 'study' && (
+          <Study
+            deck={deck}
+            index={progress.index}
+            saved={progress.saved}
+            go={go}
+            audio={audio}
+            blocked={!!dialog}
+            onReview={() => changePage('review')}
+            toggleSaved={() => {
+              const saved = progress.saved.includes(progress.index)
+                ? progress.saved.filter((x) => x !== progress.index)
+                : [...progress.saved, progress.index]
+              updateProgress({ ...progress, saved })
+            }}
+          />
+        )}
+        {page === 'review' && <Summary key={id} deck={deck} audio={audio} />}
+        {page === 'quiz' && (
+          <Quiz key={id} deck={deck} id={id} audio={audio} persist={persist} />
+        )}
+      </main>
+      <button
+        className="study-menu-trigger"
+        aria-label="開啟學習選單"
+        aria-haspopup="dialog"
+        aria-expanded={dialog === 'menu'}
+        onClick={() => setDialog('menu')}
+      >
+        <LayoutGrid size={20} aria-hidden="true" />
+      </button>
+      {dialog && (
+        <Dialog
+          key={dialog}
+          title={titles[dialog]}
+          className={dialog === 'menu' ? 'study-menu' : ''}
+          onClose={close}
+        >
+          {dialog === 'menu' && (
+            <ModeNavigation page={page} onChange={changePage}>
+              <button onClick={() => setDialog('index')}>
+                <List size={18} />
+                單字索引
+              </button>
+            </ModeNavigation>
+          )}
+          {dialog === 'settings' && (
+            <Settings
+              settings={settings}
+              audio={audio}
+              update={(next) => {
+                audio.stop()
+                setSettings(next)
+                persist('settings', next)
+              }}
+            />
+          )}
+          {dialog === 'import' && <Importer onImport={importDeck} />}
+          {dialog === 'index' && (
+            <IndexList
+              deck={deck}
+              index={progress.index}
+              saved={progress.saved}
+              onSelect={go}
+            />
+          )}
+          {dialog === 'decks' && (
+            <div className="dialog-body deck-list">
+              {decks.map((d) => (
+                <button
+                  className={id === d.id ? 'selected' : ''}
+                  key={d.id}
+                  onClick={() => selectDeck(d)}
+                >
+                  <BookOpen size={20} />
+                  <span>
+                    <b>{d.data.title}</b>
+                    <small>
+                      {d.data.level === null
+                        ? '未指定 Level'
+                        : `Level ${d.data.level}`}{' '}
+                      ·{' '}
+                      {d.data.words.length} 個單字 ·{' '}
+                      {d.data.phrases.filter((p) => p.en).length} 組語塊
+                    </small>
+                  </span>
+                  {id === d.id && <Check size={17} />}
+                </button>
+              ))}
+              <button onClick={() => setDialog('import')}>
+                <Plus size={17} />
+                匯入其他教材
+              </button>
+            </div>
+          )}
+        </Dialog>
+      )}
+      {!!notice && (
+        <div className="toast" role="status">
+          {notice}
+          <button aria-label="關閉提示" onClick={() => notify('')}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+createRoot(document.getElementById('root')).render(<App />)
+
+if (import.meta.env.PROD && window.isSecureContext && 'serviceWorker' in navigator) {
+  navigator.serviceWorker
+    .register(import.meta.env.BASE_URL + 'sw.js', { updateViaCache: 'none' })
+    .catch((error) => console.warn('Service worker registration failed:', error))
+}

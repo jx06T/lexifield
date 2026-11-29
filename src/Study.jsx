@@ -1,0 +1,325 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  AudioLines,
+  Bookmark,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Layers2,
+  List,
+  Search,
+  TextQuote,
+} from 'lucide-react'
+import { Listen } from './Speech.jsx'
+
+const posNames = {
+  'n.': '名詞',
+  'v.': '動詞',
+  'adj.': '形容詞',
+  'adv.': '副詞',
+}
+function Translation({ text }) {
+  return text
+    .split(/(【[^】]*】)/)
+    .map((s, i) =>
+      s.startsWith('【') ? <strong key={i}>{s.slice(1, -1)}</strong> : s,
+    )
+}
+function English({ text, highlights }) {
+  if (!highlights.length) return text
+  const alternatives = [...highlights]
+    .sort((a, b) => b.length - a.length)
+    .map((phrase) => phrase.replace(/[.*+?^{}()|[\]\\$]/g, '\\$&'))
+  const pattern = new RegExp('(' + alternatives.join('|') + ')', 'g')
+  return text.split(pattern).map((part, index) =>
+    index % 2 === 1 ? <strong key={index}>{part}</strong> : part,
+  )
+}
+export function IndexList({ deck, index, saved, onSelect }) {
+  const [query, setQuery] = useState('')
+  const [onlySaved, setOnlySaved] = useState(false)
+  const listRef = useRef(null)
+  useEffect(() => {
+    const list = listRef.current
+    const current = list?.querySelector('[aria-current="true"]')
+    if (
+      current &&
+      (current.offsetTop < list.scrollTop ||
+        current.offsetTop + current.offsetHeight >
+          list.scrollTop + list.clientHeight)
+    )
+      list.scrollTop = current.offsetTop
+  }, [index])
+  const rows = deck.words
+    .map((w, i) => ({ w, i }))
+    .filter(
+      ({ w, i }) =>
+        (!onlySaved || saved.includes(i)) &&
+        (w.word + ' ' + w.meaning + ' ' + w.number)
+          .toLowerCase()
+          .includes(query.trim().toLowerCase()),
+    )
+  return (
+    <section className="index-panel">
+      <div className="panel-title">
+        <span className="title-icon">
+          <List size={20} />
+        </span>
+        <h2>單字索引</h2>
+        <span className="count-chip">{deck.words.length}</span>
+      </div>
+      <div className="search-box">
+        <Search size={16} />
+        <input
+          aria-label="搜尋單字"
+          placeholder="搜尋單字…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+      <div className="filter-tabs">
+        <button
+          className={!onlySaved ? 'chosen' : ''}
+          onClick={() => setOnlySaved(false)}
+        >
+          全部
+        </button>
+        <button
+          className={onlySaved ? 'chosen' : ''}
+          onClick={() => setOnlySaved(true)}
+        >
+          <Bookmark size={13} />
+          已收藏 {saved.length}
+        </button>
+      </div>
+      <div className="index-scroll" ref={listRef}>
+        {rows.map(({ w, i }) => (
+          <button
+            key={i}
+            aria-current={i === index}
+            className={'index-word ' + (i === index ? 'current' : '')}
+            onClick={() => onSelect(i)}
+          >
+            <span className="word-no">{w.number}</span>
+            <span lang="en">{w.word}</span>
+            {i === index ? (
+              <AudioLines className="row-icon" size={16} />
+            ) : saved.includes(i) ? (
+              <Bookmark className="row-icon" size={14} />
+            ) : null}
+          </button>
+        ))}
+        {!rows.length && (
+          <p className="empty">
+            {onlySaved ? '這裡會顯示你收藏的單字。' : '沒有符合的單字。'}
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}
+export function Study({
+  deck,
+  index,
+  saved,
+  go,
+  toggleSaved,
+  audio,
+  blocked,
+  onReview,
+}) {
+  const word = deck.words[index]
+  const scroll = useRef(null)
+  const gesture = useRef(null)
+  const favorite = saved.includes(index)
+  useEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0
+  }, [index, deck])
+  useEffect(() => {
+    function keyboard(e) {
+      if (
+        blocked ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)
+      )
+        return
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault()
+        go(index + (e.key === 'ArrowRight' ? 1 : -1))
+      }
+    }
+    window.addEventListener('keydown', keyboard)
+    return () => window.removeEventListener('keydown', keyboard)
+  }, [go, index, blocked])
+  function touchEnd(e) {
+    const start = gesture.current
+    gesture.current = null
+    if (!start || e.touches.length || !e.changedTouches.length) return
+    const dx = e.changedTouches[0].clientX - start.x,
+      dy = e.changedTouches[0].clientY - start.y
+    if (Math.abs(dx) > 55 && Math.abs(dx) > 1.6 * Math.abs(dy))
+      go(index + (dx < 0 ? 1 : -1))
+  }
+  let lastKind = ''
+  return (
+    <div className="study-grid">
+      <div className="study-main">
+        <article className="word-card">
+          <div
+            className="card-scroll"
+            ref={scroll}
+            onTouchStart={(e) => {
+              gesture.current =
+                e.touches.length === 1
+                  ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
+                  : null
+            }}
+            onTouchMove={(e) => {
+              if (
+                gesture.current &&
+                (e.touches.length !== 1 ||
+                  Math.abs(e.touches[0].clientY - gesture.current.y) > 30)
+              )
+                gesture.current = null
+            }}
+            onTouchEnd={touchEnd}
+            onTouchCancel={() => {
+              gesture.current = null
+            }}
+          >
+            <div className="card-top">
+              <span className="number-label">
+                <span />
+                {deck.level === null
+                  ? `WORD ${word.number}`
+                  : `LEVEL ${deck.level} · ${word.number}`}
+              </span>
+              <button
+                className={'save ' + (favorite ? 'on' : '')}
+                aria-pressed={favorite}
+                onClick={toggleSaved}
+              >
+                <Bookmark size={16} fill={favorite ? 'currentColor' : 'none'} />
+                {favorite ? '已收藏' : '收藏'}
+              </button>
+            </div>
+            <div className="word-line">
+              <h2 lang="en">{word.word}</h2>
+              <Listen text={word.word} audio={audio} large />
+            </div>
+            {(word.ipa || word.pos) && (
+              <div className="phonetics">
+                {word.ipa && <span>{word.ipa}</span>}
+                {word.pos && (
+                  <span className="pos">
+                    {word.pos} {posNames[word.pos]}
+                  </span>
+                )}
+              </div>
+            )}
+            {word.meaning && <p className="meaning">{word.meaning}</p>}
+            {!!word.labels.length && (
+              <p className="source-labels">
+                {word.labels
+                  .map((label) =>
+                    label === '☆' || label === '★'
+                      ? '☆ 重點字'
+                      : label.replace(/[【】]/g, ''),
+                  )
+                  .join(' · ')}
+              </p>
+            )}
+            <div className="card-body">
+              {word.blocks.map((b, i) => {
+                const previous = lastKind
+                lastKind = b.kind
+                if (b.kind === 'sense')
+                  return (
+                    <h3 key={i} className="sense">
+                      {b.text}
+                    </h3>
+                  )
+                if (b.kind === 'note')
+                  return (
+                    <div key={i}>
+                      {previous !== 'note' && (
+                        <h3 className="block-heading">
+                          <BookOpen size={16} />
+                          補充筆記
+                        </h3>
+                      )}
+                      <p className="notes">{b.text}</p>
+                    </div>
+                  )
+                return (
+                  <div key={i}>
+                    {previous !== 'example' && (
+                      <h3 className="block-heading">
+                        <TextQuote size={18} />
+                        例句與用法
+                      </h3>
+                    )}
+                    <div className="example">
+                      <div>
+                        <p lang="en">
+                          <English text={b.en} highlights={b.highlights} />
+                        </p>
+                        {(b.zh || b.pos) && (
+                          <p className="zh">
+                            {b.zh && <Translation text={b.zh} />}
+                            {b.zh && b.pos && ' '}
+                            {b.pos && <span className="pos example-pos">{b.pos}</span>}
+                          </p>
+                        )}
+                      </div>
+                      <Listen text={b.en} audio={audio} />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+          <div className="card-controls">
+            <button
+              className="secondary"
+              disabled={index === 0}
+              onClick={() => go(index - 1)}
+            >
+              <ChevronLeft size={17} />
+              上一張
+            </button>
+            <div className="position">
+              <span>
+                <b>{String(index + 1).padStart(2, '0')}</b> /{' '}
+                {String(deck.words.length).padStart(2, '0')}
+              </span>
+              <progress
+                aria-label="教材閱讀位置"
+                value={index + 1}
+                max={deck.words.length}
+              />
+            </div>
+            <button
+              className="primary"
+              onClick={() =>
+                index + 1 === deck.words.length ? onReview() : go(index + 1)
+              }
+            >
+              {index + 1 === deck.words.length ? '看總整理' : '下一張'}
+              <ChevronRight size={17} />
+            </button>
+          </div>
+        </article>
+        <div className="study-tip">
+          <Layers2 size={14} />
+          <span>使用鍵盤 ← → 切換單字卡</span>
+        </div>
+      </div>
+      <aside className="desktop-index">
+        <IndexList deck={deck} index={index} saved={saved} onSelect={go} />
+      </aside>
+    </div>
+  )
+}
