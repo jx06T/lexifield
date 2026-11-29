@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   AudioLines,
   Bookmark,
   BookOpen,
   ChevronLeft,
   ChevronRight,
-  Layers2,
   List,
   Search,
   TextQuote,
@@ -35,6 +34,54 @@ function English({ text, highlights }) {
     index % 2 === 1 ? <strong key={index}>{part}</strong> : part,
   )
 }
+
+function WordHeading({ word, audio }) {
+  const heading = useRef(null)
+
+  useLayoutEffect(() => {
+    const title = heading.current
+    const line = title.parentElement
+    const text = document.createRange()
+    text.selectNodeContents(title)
+
+    function fit() {
+      title.style.fontSize = ''
+      title.style.whiteSpace = 'nowrap'
+      const available = title.getBoundingClientRect().width
+      const natural = text.getBoundingClientRect().width
+      if (available <= 0 || natural <= available) return
+
+      const base = parseFloat(getComputedStyle(title).fontSize)
+      const minimum = parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      )
+      const size = Math.max(minimum, (base * (available - 1)) / natural)
+      title.style.fontSize = `${size}px`
+      if (text.getBoundingClientRect().width > available)
+        title.style.whiteSpace = ''
+    }
+
+    fit()
+    const observer = window.ResizeObserver ? new ResizeObserver(fit) : null
+    observer?.observe(line)
+    const fonts = document.fonts
+    fonts?.addEventListener('loadingdone', fit)
+    return () => {
+      observer?.disconnect()
+      fonts?.removeEventListener('loadingdone', fit)
+    }
+  }, [word])
+
+  return (
+    <div className="word-line">
+      <h2 lang="en" ref={heading}>
+        {word}
+      </h2>
+      <Listen text={word} audio={audio} large />
+    </div>
+  )
+}
+
 export function IndexList({ deck, index, saved, onSelect }) {
   const [query, setQuery] = useState('')
   const [onlySaved, setOnlySaved] = useState(false)
@@ -205,10 +252,7 @@ export function Study({
                 {favorite ? '已收藏' : '收藏'}
               </button>
             </div>
-            <div className="word-line">
-              <h2 lang="en">{word.word}</h2>
-              <Listen text={word.word} audio={audio} large />
-            </div>
+            <WordHeading word={word.word} audio={audio} />
             {(word.ipa || word.pos) && (
               <div className="phonetics">
                 {word.ipa && <span>{word.ipa}</span>}
@@ -270,7 +314,9 @@ export function Study({
                           <p className="zh">
                             {b.zh && <Translation text={b.zh} />}
                             {b.zh && b.pos && ' '}
-                            {b.pos && <span className="pos example-pos">{b.pos}</span>}
+                            {b.pos && (
+                              <span className="pos example-pos">{b.pos}</span>
+                            )}
                           </p>
                         )}
                       </div>
@@ -312,10 +358,6 @@ export function Study({
             </button>
           </div>
         </article>
-        <div className="study-tip">
-          <Layers2 size={14} />
-          <span>使用鍵盤 ← → 切換單字卡</span>
-        </div>
       </div>
       <aside className="desktop-index">
         <IndexList deck={deck} index={index} saved={saved} onSelect={go} />

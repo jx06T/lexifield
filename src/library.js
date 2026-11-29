@@ -53,13 +53,17 @@ sample.words.forEach((w) => {
   Object.assign(w, { pos, meaning, ipa })
 })
 export const prefix = 'lexifield.v1.'
-export const defaults = { lang: 'en-US', voice: '', rate: 1 }
+export const defaults = { lang: 'en-US', voice: '', rate: 1, warmupSeconds: 1 }
 export function read(key, fallback) {
   const raw = localStorage.getItem(prefix + key)
   return raw === null ? fallback : JSON.parse(raw)
 }
 export function save(key, value) {
   localStorage.setItem(prefix + key, JSON.stringify(value))
+}
+export function removeDeckProgress(id) {
+  localStorage.removeItem(prefix + 'progress.' + id)
+  localStorage.removeItem(prefix + 'quiz.' + id)
 }
 export function readCustomDecks() {
   return read('decks', []).map(({ id, data }) => ({

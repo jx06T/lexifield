@@ -46,9 +46,13 @@ function parseWord(match, lines) {
       const content = body[i].replace(/^[-•]\s+/, '')
       const split = content.match(/^([^：\t]+)[：\t]\s*(.+)$/)
       if (split)
-        card.blocks.push({ kind: 'example', en: split[1], zh: stripBold(split[2]) })
+        card.blocks.push({
+          kind: 'example',
+          en: split[1],
+          zh: stripBold(split[2]),
+        })
       else if (!/[\u3400-\u9fff]/.test(content)) {
-        const next = body[i + 1] || ''
+        const next = stripBold(body[i + 1] || '')
         const hasTranslation =
           /[\u3400-\u9fff]/.test(next) &&
           !/^[-•①②③④⑤]|[:：\t]/.test(next) &&
@@ -56,8 +60,9 @@ function parseWord(match, lines) {
         card.blocks.push({
           kind: 'example',
           en: content,
-          zh: hasTranslation ? stripBold(body[++i]) : '',
+          zh: hasTranslation ? next : '',
         })
+        if (hasTranslation) i++
       } else card.blocks.push({ kind: 'note', text: stripBold(content) })
     } else card.blocks.push({ kind: 'note', text: line })
   }
@@ -185,7 +190,7 @@ function normalizeExample(example) {
   const marked = Array.from(source.matchAll(/\*\*([^*\n]+)\*\*/g), ([, text]) =>
     text.trim(),
   ).filter(Boolean)
-  const en = source.replace(/\*\*([^*\n]+)\*\*/g, '$1')
+  const en = stripBold(source).trim()
   const explicit = list(example.highlights, '英文語塊 highlights').map((value) =>
     required(value, '英文語塊'),
   )

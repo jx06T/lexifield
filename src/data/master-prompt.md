@@ -664,7 +664,9 @@ Education should equip students with the ability to solve unfamiliar problems ra
 - level 為必填的課本級別，使用正整數，例如 Level 4 填寫 `"level": 4`。每份 JSON 只收錄一個 Level，所有詞條沿用這個值。依教材標示或使用者提供的級別填寫，教材級別不明時先確認。
 - title 為本輪名稱，range 為原課本編號範圍。focus 是本輪重點的字串陣列。跨級辨識詞條時，同時使用 level 與原編號 number。
 - words 依原順序排列。number 保留課本編號，word 為單字，pos 為詞性，meaning 為簡短詞義，labels 是原有標記陣列。合併講解的詞族可在相關卡片的補充筆記互相指引。
-- blocks 是依講義順序排列的內容陣列。義項以 {"kind":"sense","text":"語意或語塊"} 表示。例句及對應中文以 {"kind":"example","en":"英文例句","zh":"含【目標語塊】的完整中文翻譯"} 成對保存。其餘筆記以 {"kind":"note","text":"詞族、拼字、辨析、字源等原有標題與內容"} 表示。使用典型語塊的詞條也可用 example 保存雙語語塊。
+- blocks 是依講義順序排列的內容陣列。義項以 {"kind":"sense","text":"語意或語塊"} 表示。例句和典型語塊使用 kind 為 example 的物件。en 填寫可直接朗讀的完整英文，zh 填寫含【目標語塊】的中文翻譯。pos 填寫該用法的詞性或標註，例如 n.、v. 被動、adj. 用法、n. pl.、片語或諺語。
+- 每則例句的 highlights 用字串陣列儲存要加粗的完整英文語塊，對應中文【】標出的意思。直接複製 en 裡連續出現的英文，保留實際詞形、大小寫和介系詞。學習目標為搭配或片語時，收錄完整搭配，例如 "broadened her horizons"。可標記多個片段。en 欄使用純文字。
+- 其餘筆記以 {"kind":"note","text":"詞族、拼字、辨析、字源等原有標題與內容"} 表示。
 - sections 依序放入第十一節 A、B、D 的整理，每一項含 title 與 rows。rows 每列是兩個字串，保留表格的左右欄。整段補充可放在該區的 notes 字串陣列。
 - phrases 保存第十一節 C 的每組題目，物件中先寫 zh，再寫 en。每組分別存放中文題面與完整可見的英文答案，保留大小寫、所有格、sb、sth 與標點。遮住英文及點擊揭曉由網站負責。不要把圓點、星號、省略遮罩或「點擊查看」當作答案；核對題目數與答案數一一對應。若在轉錄既有教材時原答案缺失，en 留空以標識缺漏。
 - 各區段依原則有內容才填入，可使用空陣列。只輸出合法 JSON，不要在 JSON 前後加入說明、Markdown 表格或程式碼圍欄。
@@ -684,7 +686,7 @@ Education should equip students with the ability to solve unfamiliar problems ra
       "meaning": "匆忙",
       "labels": [],
       "blocks": [
-        {"kind":"example","en":"In his haste to catch the train, he left his wallet at home.","zh":"他【急著趕火車】，把錢包忘在家裡。"}
+        {"kind":"example","en":"In his haste to catch the train, he left his wallet at home.","zh":"他【急著趕火車】，把錢包忘在家裡。","pos":"n.","highlights":["In his haste to catch the train"]}
       ]
     }
   ],

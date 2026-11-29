@@ -20,6 +20,14 @@ test('教材中的跳號、共有標記、雙語例句和總整理各自保留',
   assert.deepEqual(d.words[0].labels, ['☆'])
   assert.equal(d.words[0].blocks.length, 2)
   assert.match(d.words[0].blocks[0].zh, /【急著趕火車】/)
+  assert.deepEqual(d.words[0].blocks[0].highlights, [
+    'In his haste to catch the train',
+  ])
+  assert.equal(d.words[0].blocks[0].pos, 'n.')
+  const examples = d.words.flatMap((w) =>
+    w.blocks.filter((block) => block.kind === 'example'),
+  )
+  assert.ok(examples.every((block) => block.highlights.length && block.pos))
   assert.equal(
     d.words
       .find((w) => w.word === 'Hook')
@@ -95,4 +103,62 @@ test('已保存的教材和純文字可從標題取得 Level，級別不明時�
   assert.equal(normalizeDeck({ title: 'Level 3｜第一輪', words }).level, 3)
   assert.equal(normalizeDeck({ title: '舊教材', words }).level, null)
   assert.equal(parseMaterial('1. Haste').level, null)
+})
+
+test('純文字例句保留完整粗體語塊及各自的用法標註', () => {
+  const { words } = parseMaterial(
+    '## **507. Hook（n.）鉤子**\n' +
+      '- **a fishing hook**：【魚鉤】（n.）\n' +
+      '- He **got hooked on online games**.\n他【迷上了線上遊戲】。（adj. 用法）',
+  )
+  assert.equal(words[0].pos, 'n.')
+  assert.deepEqual(words[0].blocks, [
+    {
+      kind: 'example',
+      en: 'a fishing hook',
+      zh: '【魚鉤】',
+      pos: 'n.',
+      highlights: ['a fishing hook'],
+    },
+    {
+      kind: 'example',
+      en: 'He got hooked on online games.',
+      zh: '他【迷上了線上遊戲】。',
+      pos: 'adj. 用法',
+      highlights: ['got hooked on online games'],
+    },
+  ])
+})
+
+test('JSON 支援一則例句的多個語塊，舊資料可讀取翻譯尾端的詞性', () => {
+  const example = {
+    kind: 'example',
+    en: 'They were horrified by the news.',
+    zh: '他們【被消息嚇到】。（v. 被動）',
+    highlights: ['were horrified by', 'the news'],
+  }
+  const data = { level: 4, words: [{ word: 'Horrify', blocks: [example] }] }
+  const parsed = parseMaterial(JSON.stringify(data))
+  assert.deepEqual(parsed.words[0].blocks[0], {
+    ...example,
+    zh: '他們【被消息嚇到】。',
+    pos: 'v. 被動',
+  })
+  assert.deepEqual(parseMaterial(JSON.stringify(parsed)), parsed)
+  const legacy = normalizeDeck({
+    words: [
+      { word: 'Horrify', examples: [{ en: example.en, zh: example.zh }] },
+    ],
+  })
+  assert.deepEqual(
+    legacy.words[0].blocks[0],
+    { ...parsed.words[0].blocks[0], highlights: [] },
+  )
+  assert.throws(
+    () =>
+      parseMaterial(
+        JSON.stringify(data).replace('were horrified by', 'horrify by'),
+      ),
+    /找不到語塊/,
+  )
 })

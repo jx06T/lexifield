@@ -92,7 +92,7 @@ export function Importer({ onImport }) {
         value={raw}
         onChange={(e) => change(e.target.value)}
         placeholder={
-          'Level 4｜第十二輪：496–540\n496. Haste（n.）匆忙\n- Haste makes waste.\n  【欲速則不達。】'
+          'Level 4｜第十二輪：496–540\n496. Haste（n.）匆忙\n- **Haste makes waste.**\n  【欲速則不達。】（諺語）'
         }
       />
       <div className="link-row">
@@ -246,6 +246,8 @@ function VoicePicker({ voices, value, onChange }) {
 }
 
 export function Settings({ settings, update, audio }) {
+  const sampleText = 'Haste makes waste.'
+  const tryingVoice = audio.playing === sampleText
   return (
     <div className="dialog-body settings">
       <label>
@@ -282,6 +284,30 @@ export function Settings({ settings, update, audio }) {
           }
         />
       </label>
+      <div>
+        <label>
+          藍牙耳機暖機音
+          <select
+            value={settings.warmupSeconds}
+            onChange={(e) =>
+              update({ ...settings, warmupSeconds: Number(e.target.value) })
+            }
+            aria-describedby="warmup-hint"
+          >
+            <option value="0">關閉</option>
+            <option value="0.1">0.1 秒</option>
+            <option value="0.2">0.2 秒</option>
+            <option value="0.3">0.3 秒</option>
+            <option value="0.5">0.5 秒</option>
+            <option value="1">1 秒</option>
+            <option value="1.5">1.5 秒</option>
+            <option value="2">2 秒</option>
+          </select>
+        </label>
+        <p id="warmup-hint" className="helper mt-1.5">
+          朗讀前先放一段低音量提示音，讓閒置的耳機有時間開始播放。
+        </p>
+      </div>
       <p className="helper">
         {audio.supported
           ? '語音選項依裝置而異。設定會保存在這個瀏覽器。'
@@ -290,10 +316,10 @@ export function Settings({ settings, update, audio }) {
       <button
         disabled={!audio.supported}
         className="primary"
-        onClick={() => audio.speak('Haste makes waste.')}
+        onClick={() => audio.speak(sampleText)}
       >
         <Headphones size={17} />
-        試聽語音
+        {tryingVoice ? '停止試聽' : '試聽語音'}
       </button>
     </div>
   )

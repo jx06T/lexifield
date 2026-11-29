@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
   BookOpenText,
-  Check,
   ChevronsUpDown,
   GraduationCap,
   HardDrive,
@@ -17,9 +16,18 @@ import {
   X,
 } from 'lucide-react'
 import { Dialog, Importer, Settings } from './Dialogs.jsx'
-import { loadLibrary, loadProgress, readCustomDecks, save } from './library.js'
+import { DeckManager } from './DeckManager.jsx'
+import { Quiz } from './Quiz.jsx'
+import {
+  loadLibrary,
+  loadProgress,
+  readCustomDecks,
+  removeDeckProgress,
+  save,
+} from './library.js'
+import { normalizeDeck } from './material.js'
 import { IndexList, Study } from './Study.jsx'
-import { Quiz, Summary } from './Review.jsx'
+import { Summary } from './Review.jsx'
 import { useSpeech } from './Speech.jsx'
 import './styles.css'
 
@@ -90,13 +98,48 @@ function App() {
     setPage('study')
     setDialog('')
   }
-  function selectDeck(d) {
+  function activateDeck(d) {
     audio.stop()
     setId(d.id)
     persist('active', d.id)
     setProgress(loadProgress(d.id, d.data.words.length))
+    if (page !== 'study') window.scrollTo(0, 0)
     setPage('study')
+  }
+  function selectDeck(d) {
+    activateDeck(d)
     setDialog('')
+  }
+  function updateDeck(targetId, metadata) {
+    let custom
+    try {
+      custom = readCustomDecks()
+    } catch {
+      return '本機字集無法讀取。請先檢查瀏覽器儲存設定。'
+    }
+    const target = custom.find((round) => round.id === targetId)
+    if (!target) return '找不到這輪字集，請重新開啟字集管理。'
+
+    const deleting = metadata === null
+    const next = deleting
+      ? custom.filter((round) => round.id !== targetId)
+      : custom.map((round) =>
+          round.id === targetId
+            ? { ...round, data: normalizeDeck({ ...round.data, ...metadata }) }
+            : round,
+        )
+    if (!persist('decks', next)) return '無法儲存這次變更，請稍後再試。'
+    const available = [decks[0], ...next]
+    setDecks(available)
+    if (!available.some((round) => round.id === id)) activateDeck(available[0])
+    if (deleting) {
+      try {
+        removeDeckProgress(targetId)
+      } catch {
+        notify('字集已刪除，部分舊紀錄暫時無法清除。')
+      }
+    }
+    return ''
   }
   function importDeck(data) {
     let custom
@@ -140,7 +183,7 @@ function App() {
     settings: '朗讀設定',
     import: '匯入教材',
     index: '本輪單字',
-    decks: '切換教材',
+    decks: '字集管理',
     menu: '學習選單',
   }
   return (
@@ -154,6 +197,9 @@ function App() {
             </span>
             <span>詞野</span>
             <i>Lexifield</i>
+          </div>
+          <div className="desktop-navigation">
+            <ModeNavigation page={page} onChange={changePage} />
           </div>
           <div className="header-actions">
             <button
@@ -178,12 +224,12 @@ function App() {
         <section className="cover" aria-label="目前教材">
           <div className="cover-copy">
             <button
-              aria-label="目前教材"
+              aria-label="管理字集"
               className="deck-picker"
               onClick={() => setDialog('decks')}
             >
               <LibraryBig size={14} />
-              <span>目前教材</span>
+              <span>管理字集</span>
               <ChevronsUpDown size={13} />
             </button>
             <h1>
@@ -206,6 +252,10 @@ function App() {
                 </>
               )}
             </div>
+            <span className="local-status">
+              <HardDrive size={13} />
+              {storeFailed ? '儲存異常' : '本機儲存'}
+            </span>
             <div className="cover-actions">
               <button
                 aria-label="朗讀設定"
@@ -219,13 +269,6 @@ function App() {
             </div>
           </div>
         </section>
-        <div className="workbar">
-          <ModeNavigation page={page} onChange={changePage} />
-          <span className="local-status">
-            <HardDrive size={14} />
-            {storeFailed ? '儲存異常' : '本機儲存'}
-          </span>
-        </div>
         {page === 'study' && (
           <Study
             deck={deck}
@@ -270,6 +313,10 @@ function App() {
                 <List size={18} />
                 單字索引
               </button>
+              <button onClick={() => setDialog('decks')}>
+                <LibraryBig size={18} />
+                字集管理
+              </button>
             </ModeNavigation>
           )}
           {dialog === 'settings' && (
@@ -293,33 +340,14 @@ function App() {
             />
           )}
           {dialog === 'decks' && (
-            <div className="dialog-body deck-list">
-              {decks.map((d) => (
-                <button
-                  className={id === d.id ? 'selected' : ''}
-                  key={d.id}
-                  onClick={() => selectDeck(d)}
-                >
-                  <BookOpen size={20} />
-                  <span>
-                    <b>{d.data.title}</b>
-                    <small>
-                      {d.data.level === null
-                        ? '未指定 Level'
-                        : `Level ${d.data.level}`}{' '}
-                      ·{' '}
-                      {d.data.words.length} 個單字 ·{' '}
-                      {d.data.phrases.filter((p) => p.en).length} 組語塊
-                    </small>
-                  </span>
-                  {id === d.id && <Check size={17} />}
-                </button>
-              ))}
-              <button onClick={() => setDialog('import')}>
-                <Plus size={17} />
-                匯入其他教材
-              </button>
-            </div>
+            <DeckManager
+              decks={decks}
+              activeId={id}
+              onOpen={selectDeck}
+              onImport={() => setDialog('import')}
+              onSave={updateDeck}
+              onDelete={(targetId) => updateDeck(targetId, null)}
+            />
           )}
         </Dialog>
       )}

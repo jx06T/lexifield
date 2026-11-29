@@ -1,13 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Volume2, Square } from 'lucide-react'
+import { startSpeechWarmup } from './speechWarmup.js'
 
 export function useSpeech(settings, notify) {
   const synth = window.speechSynthesis
   const [voices, setVoices] = useState([])
   const [playing, setPlaying] = useState('')
-  const utterance = useRef(null)
+  const playback = useRef(null)
+  const speechUnlocked = useRef(false)
+  const releasePlayback = useCallback(() => {
+    const previous = playback.current
+    playback.current = null
+    previous?.stopWarmup?.()
+  }, [])
   function stop() {
-    utterance.current = null
+    releasePlayback()
     synth?.cancel()
     setPlaying('')
   }
@@ -20,11 +27,12 @@ export function useSpeech(settings, notify) {
     synth.addEventListener('voiceschanged', update)
     return () => {
       synth.removeEventListener('voiceschanged', update)
+      releasePlayback()
       synth.cancel()
     }
-  }, [synth])
+  }, [synth, releasePlayback])
   function speak(text) {
-    const wasPlaying = playing === text
+    const wasPlaying = playback.current?.text === text
     stop()
     if (wasPlaying) return
     if (!synth || !window.SpeechSynthesisUtterance) {
@@ -41,18 +49,43 @@ export function useSpeech(settings, notify) {
         (v) => v.lang.toLowerCase() === settings.lang.toLowerCase(),
       )
     if (voice) u.voice = voice
+    const request = { text, stopWarmup: null }
+    function finish() {
+      releasePlayback()
+      setPlaying('')
+    }
     u.onend = () => {
-      if (utterance.current === u) setPlaying('')
+      if (playback.current === request) finish()
     }
     u.onerror = (e) => {
-      if (utterance.current !== u) return
-      setPlaying('')
+      if (playback.current !== request) return
+      finish()
       if (!['canceled', 'interrupted'].includes(e.error))
         notify('朗讀無法播放，請在設定切換語音，或確認裝置已安裝英文語音。')
     }
-    utterance.current = u
+    function speakNow() {
+      if (playback.current !== request) return
+      speechUnlocked.current = true
+      synth.speak(u)
+    }
+    playback.current = request
     setPlaying(text)
-    synth.speak(u)
+
+    if (settings.warmupSeconds > 0) {
+      request.stopWarmup = startSpeechWarmup(settings.warmupSeconds, speakNow)
+      if (request.stopWarmup) {
+        if (!speechUnlocked.current) {
+          // iOS needs the first speech call inside the tap handler.
+          const unlock = new SpeechSynthesisUtterance('')
+          unlock.volume = 0
+          synth.speak(unlock)
+          synth.cancel()
+          speechUnlocked.current = true
+        }
+        return
+      }
+    }
+    speakNow()
   }
   return {
     voices,
