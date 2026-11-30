@@ -64,6 +64,7 @@ export function save(key, value) {
 export function removeDeckProgress(id) {
   localStorage.removeItem(prefix + 'progress.' + id)
   localStorage.removeItem(prefix + 'quiz.' + id)
+  localStorage.removeItem(prefix + 'notes.' + id)
 }
 export function readCustomDecks() {
   return read('decks', []).map(({ id, data }) => ({

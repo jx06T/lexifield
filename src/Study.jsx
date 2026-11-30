@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
   AudioLines,
   Bookmark,
@@ -6,10 +6,12 @@ import {
   ChevronLeft,
   ChevronRight,
   List,
+  NotebookPen,
   Search,
   TextQuote,
 } from 'lucide-react'
 import { Listen } from './Speech.jsx'
+import { read } from './library.js'
 
 const posNames = {
   'n.': '名詞',
@@ -165,13 +167,63 @@ export function IndexList({ deck, index, saved, onSelect }) {
     </section>
   )
 }
+function WordNotes({ deckId, index, persist }) {
+  const field = useId()
+  const storageKey = 'notes.' + deckId
+  const [note, setNote] = useState(() => {
+    try {
+      const value = read(storageKey, {})?.[index]
+      return typeof value === 'string' ? value : ''
+    } catch {
+      return ''
+    }
+  })
+  const [saveFailed, setSaveFailed] = useState(false)
+
+  function change(text) {
+    setNote(text)
+    try {
+      const notes = { ...read(storageKey, {}) }
+      if (text) notes[index] = text
+      else delete notes[index]
+      setSaveFailed(!persist(storageKey, notes))
+    } catch {
+      setSaveFailed(true)
+    }
+  }
+
+  return (
+    <section className="personal-note">
+      <label className="block-heading" htmlFor={field}>
+        <NotebookPen size={16} aria-hidden="true" />
+        我的筆記
+      </label>
+      <textarea
+        className="text-field"
+        id={field}
+        rows={3}
+        value={note}
+        placeholder="寫下自己的聯想或複習提醒…"
+        onChange={(event) => change(event.target.value)}
+      />
+      {saveFailed && (
+        <p className="error" role="alert">
+          筆記未能儲存，請檢查瀏覽器儲存空間。
+        </p>
+      )}
+    </section>
+  )
+}
+
 export function Study({
   deck,
+  deckId,
   index,
   saved,
   go,
   toggleSaved,
   audio,
+  persist,
   blocked,
   onReview,
 }) {
@@ -219,7 +271,7 @@ export function Study({
             ref={scroll}
             onTouchStart={(e) => {
               gesture.current =
-                e.touches.length === 1
+                e.touches.length === 1 && e.target.tagName !== 'TEXTAREA'
                   ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
                   : null
             }}
@@ -326,6 +378,12 @@ export function Study({
                 )
               })}
             </div>
+            <WordNotes
+              key={deckId + ':' + index}
+              deckId={deckId}
+              index={index}
+              persist={persist}
+            />
           </div>
           <div className="card-controls">
             <button

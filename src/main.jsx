@@ -21,11 +21,14 @@ import { Quiz } from './Quiz.jsx'
 import {
   loadLibrary,
   loadProgress,
+  read,
   readCustomDecks,
   removeDeckProgress,
   save,
 } from './library.js'
 import { normalizeDeck } from './material.js'
+import { createPrompt } from './prompt.js'
+import masterPrompt from './data/master-prompt.md?raw'
 import { IndexList, Study } from './Study.jsx'
 import { Summary } from './Review.jsx'
 import { useSpeech } from './Speech.jsx'
@@ -36,6 +39,17 @@ const tabs = [
   ['review', '總整理', BookOpenText],
   ['quiz', '回想測驗', GraduationCap],
 ]
+const promptTemplate = createPrompt(masterPrompt)
+
+function loadPromptSupplement() {
+  try {
+    const saved = read('promptSupplement', null)
+    if (typeof saved === 'string') return saved
+  } catch {
+    // Use the included example if browser storage is unavailable.
+  }
+  return promptTemplate.defaultSupplement
+}
 
 function ModeNavigation({ page, onChange, children }) {
   return (
@@ -64,6 +78,7 @@ function App() {
     loadProgress(id, deck.words.length),
   )
   const [settings, setSettings] = useState(initial.settings)
+  const [promptSupplement, setPromptSupplement] = useState(loadPromptSupplement)
   const [page, setPage] = useState('study')
   const [dialog, setDialog] = useState('')
   const [notice, notify] = useState(initial.error || '')
@@ -180,7 +195,7 @@ function App() {
     setDialog('')
   }
   const titles = {
-    settings: '朗讀設定',
+    settings: '設定',
     import: '匯入教材',
     index: '本輪單字',
     decks: '字集管理',
@@ -203,12 +218,12 @@ function App() {
           </div>
           <div className="header-actions">
             <button
-              aria-label="朗讀設定"
+              aria-label="設定"
               className="setting-button"
               onClick={() => setDialog('settings')}
             >
               <SlidersHorizontal size={17} />
-              <span>朗讀設定</span>
+              <span>設定</span>
             </button>
             <button
               className="primary import-button"
@@ -258,7 +273,7 @@ function App() {
             </span>
             <div className="cover-actions">
               <button
-                aria-label="朗讀設定"
+                aria-label="設定"
                 onClick={() => setDialog('settings')}
               >
                 <SlidersHorizontal size={18} />
@@ -272,10 +287,12 @@ function App() {
         {page === 'study' && (
           <Study
             deck={deck}
+            deckId={id}
             index={progress.index}
             saved={progress.saved}
             go={go}
             audio={audio}
+            persist={persist}
             blocked={!!dialog}
             onReview={() => changePage('review')}
             toggleSaved={() => {
@@ -323,6 +340,11 @@ function App() {
             <Settings
               settings={settings}
               audio={audio}
+              supplement={promptSupplement}
+              updateSupplement={(text) => {
+                setPromptSupplement(text)
+                return persist('promptSupplement', text)
+              }}
               update={(next) => {
                 audio.stop()
                 setSettings(next)
@@ -330,7 +352,12 @@ function App() {
               }}
             />
           )}
-          {dialog === 'import' && <Importer onImport={importDeck} />}
+          {dialog === 'import' && (
+            <Importer
+              onImport={importDeck}
+              prompt={promptTemplate.compose(promptSupplement)}
+            />
+          )}
           {dialog === 'index' && (
             <IndexList
               deck={deck}

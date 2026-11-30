@@ -10,7 +10,6 @@ import {
   X,
 } from 'lucide-react'
 import { parseMaterial, template } from './material.js'
-import masterPrompt from './data/master-prompt.md?raw'
 
 export function Dialog({ title, onClose, className = '', children }) {
   const ref = useRef(null)
@@ -52,12 +51,13 @@ export function Dialog({ title, onClose, className = '', children }) {
   )
 }
 
-export function Importer({ onImport }) {
+export function Importer({ onImport, prompt }) {
   const [raw, setRaw] = useState('')
   const [error, setError] = useState('')
   const [preview, setPreview] = useState(null)
   const [showPrompt, setShowPrompt] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState('')
   function change(text) {
     setRaw(text)
     setPreview(null)
@@ -74,11 +74,12 @@ export function Importer({ onImport }) {
   }
   async function copy() {
     try {
-      await navigator.clipboard.writeText(masterPrompt)
+      await navigator.clipboard.writeText(prompt)
       setCopied(true)
+      setCopyError('')
     } catch {
       setShowPrompt(true)
-      setError('請選取下方提示詞手動複製。')
+      setCopyError('請選取完整提示詞手動複製。')
     }
   }
   return (
@@ -109,8 +110,11 @@ export function Importer({ onImport }) {
         onToggle={(e) => setShowPrompt(e.currentTarget.open)}
       >
         <summary>查看完整提示詞</summary>
+        {copyError && (
+          <p className="helper" role="status">{copyError}</p>
+        )}
         {showPrompt && (
-          <textarea aria-label="完整提示詞" readOnly value={masterPrompt} />
+          <textarea aria-label="完整提示詞" readOnly value={prompt} />
         )}
       </details>
       {error && (
@@ -245,7 +249,7 @@ function VoicePicker({ voices, value, onChange }) {
   )
 }
 
-export function Settings({ settings, update, audio }) {
+function SpeechSettings({ settings, update, audio }) {
   const sampleText = 'Haste makes waste.'
   const tryingVoice = audio.playing === sampleText
   return (
@@ -322,5 +326,70 @@ export function Settings({ settings, update, audio }) {
         {tryingVoice ? '停止試聽' : '試聽語音'}
       </button>
     </div>
+  )
+}
+
+const settingsSections = [
+  ['speech', '朗讀'],
+  ['prompt', 'AI 提示詞'],
+]
+
+function PromptSettings({ supplement, updateSupplement }) {
+  const [saveFailed, setSaveFailed] = useState(false)
+  return (
+    <div className="dialog-body prompt-settings">
+      <label htmlFor="prompt-supplement">教材補充</label>
+      <p className="helper" id="prompt-supplement-help">
+        可自由填寫每輪範圍、輪次和名稱規則，內容會自動保存在這個瀏覽器。
+      </p>
+      <textarea
+        id="prompt-supplement"
+        aria-describedby="prompt-supplement-help"
+        value={supplement}
+        rows={10}
+        onChange={(event) =>
+          setSaveFailed(!updateSupplement(event.target.value))
+        }
+      />
+      {saveFailed && (
+        <p className="error" role="alert">瀏覽器無法儲存這次修改。</p>
+      )}
+    </div>
+  )
+}
+
+export function Settings({
+  settings,
+  update,
+  audio,
+  supplement,
+  updateSupplement,
+}) {
+  const [section, setSection] = useState('speech')
+  return (
+    <>
+      <nav className="settings-nav" aria-label="設定分類">
+        {settingsSections.map(([id, label]) => (
+          <button
+            key={id}
+            aria-pressed={section === id}
+            onClick={() => {
+              if (id !== section) audio.stop()
+              setSection(id)
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      {section === 'speech' ? (
+        <SpeechSettings settings={settings} update={update} audio={audio} />
+      ) : (
+        <PromptSettings
+          supplement={supplement}
+          updateSupplement={updateSupplement}
+        />
+      )}
+    </>
   )
 }

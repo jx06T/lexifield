@@ -11,7 +11,7 @@ export function startSpeechWarmup(seconds, onReady) {
     const volume = context.createGain()
     const start = context.currentTime
     const end = start + seconds
-    tone.frequency.value = 300
+    tone.frequency.value = 220
     volume.gain.setValueAtTime(0, start)
     volume.gain.linearRampToValueAtTime(0.005, start + 0.025)
     volume.gain.linearRampToValueAtTime(0.0025, start + Math.min(0.11, seconds / 2))

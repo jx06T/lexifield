@@ -30,7 +30,7 @@ function DeckEditor({ round, onBack, onSave, onDelete }) {
       <div className="dialog-body deck-editor">
         <h3 ref={heading} tabIndex={-1}>刪除這輪字集</h3>
         <p>
-          確定刪除「{round.data.title}」？這輪的閱讀進度、收藏和測驗紀錄也會移除。
+          確定刪除「{round.data.title}」？這輪的閱讀進度、收藏、筆記和測驗紀錄也會移除。
         </p>
         {error && (
           <p className="error" role="alert">{error}</p>
