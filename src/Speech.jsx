@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Volume2, Square } from 'lucide-react'
+import { prepareSpeechText } from './speechText.js'
 import { startSpeechWarmup } from './speechWarmup.js'
 
 export function useSpeech(settings, notify) {
@@ -39,7 +40,7 @@ export function useSpeech(settings, notify) {
       notify('此瀏覽器未提供語音合成，可改用支援朗讀的瀏覽器。')
       return
     }
-    const u = new SpeechSynthesisUtterance(text)
+    const u = new SpeechSynthesisUtterance(prepareSpeechText(text))
     u.lang = settings.lang
     u.rate = Number(settings.rate)
     const available = synth.getVoices()
