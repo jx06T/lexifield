@@ -201,7 +201,7 @@ function WordNotes({ deckId, index, persist }) {
       <textarea
         className="text-field"
         id={field}
-        rows={3}
+        rows={5}
         value={note}
         placeholder="寫下自己的聯想或複習提醒…"
         onChange={(event) => change(event.target.value)}
