@@ -14,7 +14,7 @@ export function formatTranscriptSpacing(text) {
     .replace(/([\p{Script=Latin}\p{Decimal_Number}])(?=\p{Script=Han})/gu, '$1 ')
 }
 
-export function cueAt(cues, time) {
+function cueIndexAt(cues, time) {
   let left = 0
   let right = cues.length - 1
   while (left <= right) {
@@ -22,8 +22,22 @@ export function cueAt(cues, time) {
     if (cues[middle][0] <= time) left = middle + 1
     else right = middle - 1
   }
-  const cue = cues[right]
+  return right
+}
+
+export function cueAt(cues, time) {
+  const cue = cues[cueIndexAt(cues, time)]
   return cue && time < cue[1] ? formatTranscriptSpacing(cue[2]) : ''
+}
+
+export function adjacentCueTimes(cues, time) {
+  // Some media engines round the requested seek position down by a few milliseconds.
+  const index = cueIndexAt(cues, time + 0.01)
+  const inCue = index >= 0 && time < cues[index][1]
+  return {
+    previous: cues[inCue ? index - 1 : index]?.[0] ?? null,
+    next: cues[index + 1]?.[0] ?? null,
+  }
 }
 
 function matchesWord(text, pattern) {

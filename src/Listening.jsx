@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
   Headphones,
   HardDrive,
   Minus,
+  Pause,
   Play,
   Plus,
   RotateCcw,
   RotateCw,
   Search,
+  SkipBack,
+  SkipForward,
+  Volume2,
 } from 'lucide-react'
 import { read, save } from './library.js'
-import { cueAt, formatTime, recordingRange, searchRecordings } from './listening.js'
+import { adjacentCueTimes, cueAt, formatTime, recordingRange, searchRecordings } from './listening.js'
 import recordings from './data/level5-listening.json'
 
 const storageKey = 'listening.level5'
@@ -43,18 +45,21 @@ function loadListening() {
   }
 }
 
-function RecordingPlayer({ track, request, rate, onRate, onPosition, previous, next, onSelect }) {
+function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
   const player = useRef(null)
   const pending = useRef(request.at)
   const lastSaved = useRef(request.at)
   const [time, setTime] = useState(request.at)
+  const [duration, setDuration] = useState(track.duration)
   const [ready, setReady] = useState(false)
+  const [playing, setPlaying] = useState(false)
   const [error, setError] = useState('')
 
   function applySeek() {
     const media = player.current
     if (!media || media.readyState < 1) return
     setReady(true)
+    if (Number.isFinite(media.duration)) setDuration(media.duration)
     if (pending.current === null) return
     const target = Math.min(pending.current, media.duration)
     if (!Number.isFinite(target)) return
@@ -106,12 +111,38 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition, previous, n
     }
   }
 
-  function skip(seconds) {
+  function seek(target) {
     const media = player.current
-    media.currentTime = Math.max(0, Math.min(media.duration, media.currentTime + seconds))
+    if (target === null || !Number.isFinite(media.duration)) return
+    const position = Math.max(0, Math.min(media.duration, target))
+    media.currentTime = position
+    setTime(position)
+  }
+
+  function skip(seconds) {
+    seek(player.current.currentTime + seconds)
+  }
+
+  function jumpToSentence(direction) {
+    seek(adjacentCueTimes(track.cues, player.current.currentTime)[direction])
+  }
+
+  async function togglePlayback() {
+    const media = player.current
+    if (!media.paused) {
+      media.pause()
+      return
+    }
+    try {
+      await media.play()
+      setError('')
+    } catch (error) {
+      if (error.name !== 'AbortError') setError('無法播放錄音，請確認網路連線後再試。')
+    }
   }
 
   const cue = cueAt(track.cues, time)
+  const sentences = adjacentCueTimes(track.cues, time)
 
   return (
     <section className="listening-panel recording-player" aria-label="錄音播放器">
@@ -121,11 +152,9 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition, previous, n
           <p>目前錄音 · 第 {recordings.indexOf(track) + 1} 段</p>
           <h2>#{recordingRange(track)}</h2>
         </div>
-        <span className="recording-duration">{formatTime(track.duration)}</span>
       </div>
       <audio
         ref={player}
-        controls
         preload="metadata"
         src={`${import.meta.env.BASE_URL}recordings/${track.file}`}
         onLoadedMetadata={() => {
@@ -136,18 +165,49 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition, previous, n
         onCanPlay={applySeek}
         onTimeUpdate={readPosition}
         onSeeked={(event) => readPosition(event, true)}
-        onPause={(event) => readPosition(event, true)}
-        onEnded={(event) => readPosition(event, true)}
-        onError={() => setError('無法載入錄音，請確認網路連線後再試。')}
+        onPlay={() => setPlaying(true)}
+        onPause={(event) => {
+          setPlaying(false)
+          readPosition(event, true)
+        }}
+        onEnded={(event) => {
+          setPlaying(false)
+          readPosition(event, true)
+        }}
+        onError={() => {
+          setPlaying(false)
+          setError('無法載入錄音，請確認網路連線後再試。')
+        }}
       />
       {error && <p className="listening-error" role="alert">{error}</p>}
-      <div className="recording-tools">
-        <button className="secondary" disabled={!ready} onClick={() => skip(-15)} aria-label="倒退 15 秒">
-          <RotateCcw size={17} /> 15 秒
-        </button>
-        <button className="secondary" disabled={!ready} onClick={() => skip(15)} aria-label="快轉 15 秒">
-          <RotateCw size={17} /> 15 秒
-        </button>
+      <div className="recording-timeline">
+        <input
+          type="range"
+          aria-label="播放進度"
+          aria-valuetext={`${formatTime(time)} / ${formatTime(duration)}`}
+          min={0}
+          max={duration}
+          step={0.01}
+          value={Math.min(time, duration)}
+          disabled={!ready}
+          onChange={(event) => seek(Number(event.target.value))}
+        />
+        <div className="recording-timeline-meta">
+          <time>{formatTime(time)}</time>
+          <label className="recording-volume">
+            <Volume2 size={15} />
+            <input
+              type="range"
+              aria-label="音量"
+              min={0}
+              max={1}
+              step={0.05}
+              defaultValue={1}
+              onChange={(event) => { player.current.volume = Number(event.target.value) }}
+            />
+          </label>
+          <time>{formatTime(duration)}</time>
+        </div>
       </div>
       <div className="recording-rate">
         <div className="recording-rate-heading">
@@ -195,12 +255,22 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition, previous, n
         <div><span>自動轉錄</span><time>{formatTime(time)}</time></div>
         <p>{cue || '播放錄音後顯示對應文字。'}</p>
       </div>
-      <div className="recording-nav">
-        <button className="secondary" disabled={!previous} onClick={() => onSelect(previous)}>
-          <ChevronLeft size={17} /> 上一段
+      <div className="recording-transport" aria-label="播放控制">
+        <button className="secondary" disabled={!ready || sentences.previous === null} onClick={() => jumpToSentence('previous')}>
+          <SkipBack size={21} /> 上一句
         </button>
-        <button className="secondary" disabled={!next} onClick={() => onSelect(next)}>
-          下一段 <ChevronRight size={17} />
+        <button className="secondary" disabled={!ready} onClick={() => skip(-15)} aria-label="倒退 15 秒">
+          <RotateCcw size={21} /> 前 15 秒
+        </button>
+        <button className="primary" onClick={togglePlayback} aria-label={playing ? '暫停' : '播放'}>
+          {playing ? <Pause size={23} fill="currentColor" /> : <Play size={23} fill="currentColor" />}
+          {playing ? '暫停' : '播放'}
+        </button>
+        <button className="secondary" disabled={!ready} onClick={() => skip(15)} aria-label="快轉 15 秒">
+          <RotateCw size={21} /> 後 15 秒
+        </button>
+        <button className="secondary" disabled={!ready || sentences.next === null} onClick={() => jumpToSentence('next')}>
+          <SkipForward size={21} /> 下一句
         </button>
       </div>
     </section>
@@ -271,9 +341,6 @@ export default function Listening({ onBack }) {
           rate={session.rate}
           onRate={(rate) => persist({ ...sessionRef.current, rate })}
           onPosition={recordPosition}
-          previous={recordings[index - 1]}
-          next={recordings[index + 1]}
-          onSelect={selectRecording}
         />
         <section className="listening-panel recording-library" aria-label="錄音目錄與搜尋">
           <div className="recording-library-header">

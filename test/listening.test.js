@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { cueAt, formatTranscriptSpacing, searchRecordings } from '../src/listening.js'
+import { adjacentCueTimes, cueAt, formatTranscriptSpacing, searchRecordings } from '../src/listening.js'
 
 const recordings = JSON.parse(
   readFileSync(new URL('../src/data/level5-listening.json', import.meta.url), 'utf8'),
@@ -30,6 +30,16 @@ test('字幕在對應時間顯示，錄音的靜音間隔不延續舊字幕', ()
   assert.equal(cueAt(cues, 2), 'first')
   assert.equal(cueAt(cues, 3), '')
   assert.equal(cueAt(cues, 5), 'second')
+})
+
+test('上下一句從目前字幕定位，在靜音間隔和錄音兩端也會找到正確字幕', () => {
+  const cues = [[1, 3, 'first'], [5, 8, 'second'], [8, 10, 'third']]
+  assert.deepEqual(adjacentCueTimes(cues, 0), { previous: null, next: 1 })
+  assert.deepEqual(adjacentCueTimes(cues, 2), { previous: null, next: 5 })
+  assert.deepEqual(adjacentCueTimes(cues, 4), { previous: 1, next: 5 })
+  assert.deepEqual(adjacentCueTimes(cues, 4.999), { previous: 1, next: 8 })
+  assert.deepEqual(adjacentCueTimes(cues, 6), { previous: 1, next: 8 })
+  assert.deepEqual(adjacentCueTimes(cues, 10), { previous: 8, next: null })
 })
 
 test('字幕校正後保留時間戳，英文拼字及繁體詞義都可以搜尋', () => {
