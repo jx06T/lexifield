@@ -477,24 +477,16 @@
   padding: 6px;
 }
 .transcript-line {
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 9px;
+  display: block;
   width: 100%;
   padding: 9px 10px;
   min-height: 42px;
   border-radius: 7px;
   text-align: left;
   color: var(--color-muted);
-  font-size: 0.92rem;
+  font-size: 0.98rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
-}
-.transcript-line time {
-  font-size: 0.72rem;
-  white-space: nowrap;
-  color: var(--color-muted);
 }
 .transcript-line:hover:not(:disabled) {
   background: var(--color-leaf);
@@ -504,11 +496,8 @@
   background: var(--color-whitepaper);
   box-shadow: inset 3px 0 var(--color-gold);
   color: var(--color-deep);
-  font-size: 1.02rem;
+  font-size: 1.08rem;
   font-weight: 700;
-}
-.transcript-line[aria-current] time {
-  color: var(--color-forest);
 }
 .recording-transport {
   display: grid;

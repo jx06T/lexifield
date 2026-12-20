@@ -45,7 +45,7 @@ function loadListening() {
   }
 }
 
-const TranscriptLines = memo(function TranscriptLines({ cues, activeIndex, following, onFollowChange, onSeek, ready }) {
+const TranscriptLines = memo(function TranscriptLines({ cues, activeIndex, following, onBrowse, onSeek, ready }) {
   const scrollArea = useRef(null)
   const activeLine = useRef(null)
   const lastCentered = useRef(-1)
@@ -71,10 +71,6 @@ const TranscriptLines = memo(function TranscriptLines({ cues, activeIndex, follo
     lastCentered.current = activeIndex
   }, [activeIndex, following])
 
-  function browse() {
-    onFollowChange(false)
-  }
-
   return (
     <div
       ref={scrollArea}
@@ -82,11 +78,16 @@ const TranscriptLines = memo(function TranscriptLines({ cues, activeIndex, follo
       role="region"
       aria-label="逐句字幕"
       tabIndex={0}
-      onWheel={browse}
-      onPointerDown={browse}
-      onTouchStart={browse}
+      onWheel={onBrowse}
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) onBrowse()
+      }}
+      onTouchMove={onBrowse}
+      onScroll={() => {
+        if (!following) onBrowse()
+      }}
       onKeyDown={(event) => {
-        if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) browse()
+        if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) onBrowse()
       }}
     >
       {lines.map(({ start, text }, index) => (
@@ -99,8 +100,7 @@ const TranscriptLines = memo(function TranscriptLines({ cues, activeIndex, follo
           disabled={!ready}
           onClick={() => onSeek(start)}
         >
-          <time>{formatTime(start)}</time>
-          <span>{text}</span>
+          {text}
         </button>
       ))}
     </div>
@@ -109,6 +109,7 @@ const TranscriptLines = memo(function TranscriptLines({ cues, activeIndex, follo
 
 function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
   const player = useRef(null)
+  const followTimer = useRef(null)
   const pending = useRef(request.at)
   const lastSaved = useRef(request.at)
   const [time, setTime] = useState(request.at)
@@ -117,6 +118,23 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
   const [playing, setPlaying] = useState(false)
   const [following, setFollowing] = useState(true)
   const [error, setError] = useState('')
+
+  const resumeFollowing = useCallback(() => {
+    clearTimeout(followTimer.current)
+    setFollowing(true)
+  }, [])
+
+  const browseTranscript = useCallback(() => {
+    setFollowing(false)
+    clearTimeout(followTimer.current)
+    if (player.current && !player.current.paused) {
+      followTimer.current = setTimeout(() => {
+        if (player.current && !player.current.paused) setFollowing(true)
+      }, 3000)
+    }
+  }, [])
+
+  useEffect(() => () => clearTimeout(followTimer.current), [])
 
   function applySeek() {
     const media = player.current
@@ -135,9 +153,9 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
     pending.current = request.at
     lastSaved.current = request.at
     setTime(request.at)
-    setFollowing(true)
+    resumeFollowing()
     applySeek()
-  }, [request])
+  }, [request, resumeFollowing])
 
   useEffect(() => {
     player.current.playbackRate = rate
@@ -181,8 +199,8 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
     const position = Math.max(0, Math.min(media.duration, target))
     media.currentTime = position
     setTime(position)
-    setFollowing(true)
-  }, [])
+    resumeFollowing()
+  }, [resumeFollowing])
 
   function skip(seconds) {
     seek(player.current.currentTime + seconds)
@@ -230,7 +248,10 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
         onCanPlay={applySeek}
         onTimeUpdate={readPosition}
         onSeeked={(event) => readPosition(event, true)}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setPlaying(true)
+          resumeFollowing()
+        }}
         onPause={(event) => {
           setPlaying(false)
           readPosition(event, true)
@@ -319,14 +340,14 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
       <div className="recording-caption">
         <div className="recording-caption-heading">
           <span>逐句字幕</span>
-          {!following && <button className="transcript-follow" onClick={() => setFollowing(true)}>回到目前播放</button>}
+          {!following && <button className="transcript-follow" onClick={resumeFollowing}>回到目前播放</button>}
           <time>{formatTime(time)}</time>
         </div>
         <TranscriptLines
           cues={track.cues}
           activeIndex={activeIndex}
           following={following}
-          onFollowChange={setFollowing}
+          onBrowse={browseTranscript}
           onSeek={seek}
           ready={ready}
         />
