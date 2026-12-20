@@ -1,0 +1,291 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Headphones,
+  HardDrive,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Search,
+} from 'lucide-react'
+import { read, save } from './library.js'
+import { cueAt, formatTime, recordingRange, searchRecordings } from './listening.js'
+import recordings from './data/level5-listening.json'
+
+const storageKey = 'listening.level5'
+const speeds = Array.from({ length: 26 }, (_, index) => (15 + index) / 20)
+const totalMinutes = Math.round(recordings.reduce((total, track) => total + track.duration, 0) / 60)
+
+function loadListening() {
+  let saved
+  try {
+    saved = read(storageKey, null)
+  } catch {
+    // Start at the first recording if the saved state cannot be read.
+  }
+  const positions = {}
+  for (const track of recordings) {
+    const time = saved?.positions?.[track.id]
+    if (Number.isFinite(time)) positions[track.id] = Math.max(0, Math.min(time, track.duration))
+  }
+  return {
+    activeId: recordings.find((track) => track.id === saved?.activeId)?.id ?? recordings[0].id,
+    positions,
+    rate: speeds.includes(saved?.rate) ? saved.rate : 1,
+  }
+}
+
+function RecordingPlayer({ track, request, rate, onRate, onPosition, previous, next, onSelect }) {
+  const player = useRef(null)
+  const pending = useRef(request.at)
+  const lastSaved = useRef(request.at)
+  const [time, setTime] = useState(request.at)
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState('')
+
+  function applySeek() {
+    const media = player.current
+    if (!media || media.readyState < 1) return
+    setReady(true)
+    if (pending.current === null) return
+    const target = Math.min(pending.current, media.duration)
+    if (!Number.isFinite(target)) return
+    media.currentTime = target
+    pending.current = null
+    setTime(target)
+  }
+
+  useEffect(() => {
+    pending.current = request.at
+    lastSaved.current = request.at
+    setTime(request.at)
+    applySeek()
+  }, [request])
+
+  useEffect(() => {
+    player.current.playbackRate = rate
+  }, [rate])
+
+  useEffect(() => {
+    const media = player.current
+    function flush() {
+      if (media.readyState >= 1 && pending.current === null) {
+        onPosition(track.id, media.currentTime)
+      }
+    }
+    function onVisibility() {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      flush()
+      media.pause()
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [track.id, onPosition])
+
+  function readPosition(event, force = false) {
+    if (pending.current !== null) return
+    const media = event.currentTarget
+    if (media.readyState >= 1) setReady(true)
+    const current = media.currentTime
+    setTime(current)
+    if (force || Math.abs(lastSaved.current - current) >= 1) {
+      lastSaved.current = current
+      onPosition(track.id, current)
+    }
+  }
+
+  function skip(seconds) {
+    const media = player.current
+    media.currentTime = Math.max(0, Math.min(media.duration, media.currentTime + seconds))
+  }
+
+  const cue = cueAt(track.cues, time)
+
+  return (
+    <section className="listening-panel recording-player" aria-label="錄音播放器">
+      <div className="recording-title">
+        <span className="recording-icon"><Headphones size={25} /></span>
+        <div>
+          <p>目前錄音 · 第 {recordings.indexOf(track) + 1} 段</p>
+          <h2>#{recordingRange(track)}</h2>
+        </div>
+        <span className="recording-duration">{formatTime(track.duration)}</span>
+      </div>
+      <audio
+        ref={player}
+        controls
+        preload="metadata"
+        src={`${import.meta.env.BASE_URL}recordings/${track.file}`}
+        onLoadedMetadata={() => {
+          setError('')
+          player.current.playbackRate = rate
+          applySeek()
+        }}
+        onCanPlay={applySeek}
+        onTimeUpdate={readPosition}
+        onSeeked={(event) => readPosition(event, true)}
+        onPause={(event) => readPosition(event, true)}
+        onEnded={(event) => readPosition(event, true)}
+        onError={() => setError('無法載入錄音，請確認網路連線後再試。')}
+      />
+      {error && <p className="listening-error" role="alert">{error}</p>}
+      <div className="recording-tools">
+        <button className="secondary" disabled={!ready} onClick={() => skip(-15)} aria-label="倒退 15 秒">
+          <RotateCcw size={17} /> 15 秒
+        </button>
+        <button className="secondary" disabled={!ready} onClick={() => skip(15)} aria-label="快轉 15 秒">
+          <RotateCw size={17} /> 15 秒
+        </button>
+        <label className="recording-rate">
+          <span>速度</span>
+          <select aria-label="播放速度" value={rate} onChange={(event) => onRate(Number(event.target.value))}>
+            {speeds.map((speed) => <option key={speed} value={speed}>{speed}×</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="recording-caption">
+        <div><span>自動轉錄</span><time>{formatTime(time)}</time></div>
+        <p>{cue || '播放錄音後顯示對應文字。'}</p>
+      </div>
+      <div className="recording-nav">
+        <button className="secondary" disabled={!previous} onClick={() => onSelect(previous)}>
+          <ChevronLeft size={17} /> 上一段
+        </button>
+        <button className="secondary" disabled={!next} onClick={() => onSelect(next)}>
+          下一段 <ChevronRight size={17} />
+        </button>
+      </div>
+    </section>
+  )
+}
+
+export default function Listening({ onBack }) {
+  const [session, setSession] = useState(loadListening)
+  const sessionRef = useRef(session)
+  const [request, setRequest] = useState(() => ({
+    id: session.activeId,
+    at: session.positions[session.activeId] || 0,
+  }))
+  const [storageError, setStorageError] = useState(false)
+  const [query, setQuery] = useState('')
+  const index = recordings.findIndex((track) => track.id === request.id)
+  const track = recordings[index]
+  const results = useMemo(() => searchRecordings(recordings, query), [query])
+
+  const persist = useCallback((next) => {
+    sessionRef.current = next
+    setSession(next)
+    try {
+      save(storageKey, next)
+      setStorageError(false)
+    } catch {
+      setStorageError(true)
+    }
+  }, [])
+
+  const recordPosition = useCallback((id, time) => {
+    if (!Number.isFinite(time)) return
+    const current = sessionRef.current
+    const position = Math.round(time * 10) / 10
+    if ((current.positions[id] || 0) === position) return
+    persist({ ...current, positions: { ...current.positions, [id]: position } })
+  }, [persist])
+
+  function selectRecording(selected, at) {
+    if (!selected) return
+    const current = sessionRef.current
+    const position = at ?? current.positions[selected.id] ?? 0
+    if (at === undefined && selected.id === request.id) return
+    persist({
+      ...current,
+      activeId: selected.id,
+      positions: { ...current.positions, [selected.id]: position },
+    })
+    setRequest({ id: selected.id, at: position })
+    if (window.matchMedia('(max-width: 720px)').matches) window.scrollTo(0, 0)
+  }
+
+  return (
+    <section className="listening-page">
+      <div className="listening-heading">
+        <div>
+          <button className="listening-back" onClick={onBack}><ArrowLeft size={16} /> 單字卡</button>
+          <h1>第五級單字錄音</h1>
+          <p>{recordings.length} 段錄音 · {Math.floor(totalMinutes / 60)} 小時 {totalMinutes % 60} 分鐘</p>
+        </div>
+        <span className="listening-storage" role="status"><HardDrive size={15} /> {storageError ? '儲存失敗' : '本機記錄進度'}</span>
+      </div>
+      <div className="listening-layout">
+        <RecordingPlayer
+          key={track.id}
+          track={track}
+          request={request}
+          rate={session.rate}
+          onRate={(rate) => persist({ ...sessionRef.current, rate })}
+          onPosition={recordPosition}
+          previous={recordings[index - 1]}
+          next={recordings[index + 1]}
+          onSelect={selectRecording}
+        />
+        <section className="listening-panel recording-library" aria-label="錄音目錄與搜尋">
+          <div className="recording-library-header">
+            <h2>錄音目錄</h2>
+            <label className="search-box">
+              <Search size={18} />
+              <input type="search" aria-label="搜尋英文單字或編號" placeholder="搜尋英文單字或編號…" value={query} onChange={(event) => setQuery(event.target.value)} />
+            </label>
+          </div>
+          {query.trim() ? (
+            <>
+              <p className="recording-list-note">搜尋結果 {results.length} 筆{results.length > 60 ? '（顯示前 60 筆）' : ''} · 選取後定位至錄音</p>
+              <div className="recording-list">
+                {results.slice(0, 60).map(({ track, time, text, type }) => (
+                  <button className="recording-result" key={`${track.id}:${time}:${type}`} onClick={() => selectRecording(track, time)}>
+                    <span className="recording-result-meta">#{recordingRange(track)} <time>{type === 'range' ? '區間起點' : formatTime(time)}</time></span>
+                    <span>{text}</span>
+                    {type === 'range' && <small>尚未辨識此單字的精確時間</small>}
+                  </button>
+                ))}
+                {!results.length && <p className="recording-empty">找不到符合的轉錄文字或編號，試試其他拼法。</p>}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="recording-list-note">依單字編號倒數排列，未命名的錄音區間為推估。</p>
+              <div className="recording-list">
+                {recordings.map((recording) => {
+                  const position = session.positions[recording.id] || 0
+                  return (
+                    <button
+                      className="recording-row"
+                      key={recording.id}
+                      aria-current={recording.id === track.id ? 'true' : undefined}
+                      onClick={() => selectRecording(recording)}
+                    >
+                      <span className="recording-row-icon"><Play size={16} fill="currentColor" /></span>
+                      <span className="recording-row-main">
+                        <strong>#{recordingRange(recording)} {recording.inferred && <small>推估</small>}</strong>
+                        {position > 0 && <progress aria-label="已聽進度" value={position} max={recording.duration} />}
+                      </span>
+                      <span className="recording-row-time">
+                        <time>{formatTime(recording.duration)}</time>
+                        {position > 0 && <small>{position >= recording.duration - 0.5 ? '已聽完' : `聽到 ${formatTime(position)}`}</small>}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </>
+          )}
+          <p className="recording-list-note recording-list-footer">自動轉錄可能有錯字，搜尋位置以音檔內容為準。</p>
+        </section>
+      </div>
+    </section>
+  )
+}

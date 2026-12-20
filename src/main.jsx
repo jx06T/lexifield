@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
@@ -6,6 +6,7 @@ import {
   ChevronsUpDown,
   GraduationCap,
   HardDrive,
+  Headphones,
   LayoutGrid,
   Layers2,
   LibraryBig,
@@ -38,7 +39,9 @@ const tabs = [
   ['study', '單字卡', Layers2],
   ['review', '總整理', BookOpenText],
   ['quiz', '回想測驗', GraduationCap],
+  ['listening', '單字錄音', Headphones],
 ]
+const Listening = lazy(() => import('./Listening.jsx'))
 const promptTemplate = createPrompt(masterPrompt)
 
 function loadPromptSupplement() {
@@ -79,11 +82,18 @@ function App() {
   )
   const [settings, setSettings] = useState(initial.settings)
   const [promptSupplement, setPromptSupplement] = useState(loadPromptSupplement)
-  const [page, setPage] = useState('study')
+  const [page, setPage] = useState(() => window.location.hash === '#listening' ? 'listening' : 'study')
   const [dialog, setDialog] = useState('')
   const [notice, notify] = useState(initial.error || '')
   const [storeFailed, setStoreFailed] = useState(!!initial.error)
   const audio = useSpeech(settings, notify)
+  useEffect(() => {
+    if (page === 'listening' && window.location.hash !== '#listening') {
+      window.history.replaceState(null, '', '#listening')
+    } else if (page !== 'listening' && window.location.hash === '#listening') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    }
+  }, [page])
   useEffect(() => {
     if (notice) {
       const t = setTimeout(() => notify(''), 7000)
@@ -236,7 +246,7 @@ function App() {
         </div>
       </header>
       <main className={page === 'study' ? 'shell study-shell' : 'shell'}>
-        <section className="cover" aria-label="目前教材">
+        {page !== 'listening' && <section className="cover" aria-label="目前教材">
           <div className="cover-copy">
             <button
               aria-label="管理字集"
@@ -283,7 +293,7 @@ function App() {
               </button>
             </div>
           </div>
-        </section>
+        </section>}
         {page === 'study' && (
           <Study
             deck={deck}
@@ -307,6 +317,11 @@ function App() {
         {page === 'quiz' && (
           <Quiz key={id} deck={deck} id={id} audio={audio} persist={persist} />
         )}
+        {page === 'listening' && (
+          <Suspense fallback={<p className="listening-loading">載入錄音索引…</p>}>
+            <Listening onBack={() => changePage('study')} />
+          </Suspense>
+        )}
       </main>
       <button
         className="study-menu-trigger"
@@ -326,10 +341,12 @@ function App() {
         >
           {dialog === 'menu' && (
             <ModeNavigation page={page} onChange={changePage}>
-              <button onClick={() => setDialog('index')}>
-                <List size={18} />
-                單字索引
-              </button>
+              {page !== 'listening' && (
+                <button onClick={() => setDialog('index')}>
+                  <List size={18} />
+                  單字索引
+                </button>
+              )}
               <button onClick={() => setDialog('decks')}>
                 <LibraryBig size={18} />
                 字集管理

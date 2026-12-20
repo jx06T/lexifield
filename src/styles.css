@@ -286,6 +286,300 @@
   color: var(--color-deep);
   background: var(--color-leaf);
 }
+.listening-page {
+  max-width: 1000px;
+  margin-inline: auto;
+  padding-block: 16px 32px;
+}
+.listening-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.listening-heading h1 {
+  font-size: clamp(1.45rem, 4vw, 1.85rem);
+  font-weight: 750;
+  color: var(--color-deep);
+}
+.listening-heading p,
+.listening-storage,
+.recording-list-note {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+.listening-storage {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.listening-back {
+  display: none;
+}
+.listening-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 16px;
+  align-items: start;
+}
+.listening-panel {
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  background: var(--color-whitepaper);
+  overflow: hidden;
+}
+.recording-player {
+  position: sticky;
+  top: 12px;
+  padding: 20px;
+}
+.recording-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.recording-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 48px;
+  height: 48px;
+  border-radius: 10px;
+  background: var(--color-forest);
+  color: var(--color-whitepaper);
+}
+.recording-title p {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.recording-title h2 {
+  font: 700 1.65rem/1.2 var(--font-mono);
+  letter-spacing: -0.06em;
+  color: var(--color-deep);
+}
+.recording-duration {
+  margin-left: auto;
+  color: var(--color-muted);
+  font: 0.9rem var(--font-mono);
+}
+.recording-player audio {
+  display: block;
+  width: 100%;
+  height: 44px;
+}
+.recording-tools,
+.recording-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.recording-tools .secondary,
+.recording-nav .secondary {
+  min-height: 38px;
+  padding: 6px 11px;
+  font-size: 0.79rem;
+}
+.recording-rate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+.recording-rate select {
+  min-height: 38px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  padding-inline: 8px;
+  color: var(--color-forest);
+  background: var(--color-whitepaper);
+}
+.recording-caption {
+  margin-top: 20px;
+  min-height: 104px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--color-gold);
+  border-radius: 4px 8px 8px 4px;
+  background: var(--color-mist);
+}
+.recording-caption > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 5px;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.recording-caption time,
+.recording-result time {
+  font-family: var(--font-mono);
+}
+.recording-caption p {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.recording-nav {
+  justify-content: space-between;
+}
+.recording-library-header {
+  padding: 16px 16px 0;
+}
+.recording-library-header h2 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+.recording-list-note {
+  margin: 10px 16px;
+  line-height: 1.5;
+}
+.recording-list {
+  border-top: 1px solid var(--color-line);
+}
+.recording-row,
+.recording-result {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  padding: 12px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-line);
+}
+.recording-row:hover,
+.recording-result:hover,
+.recording-row[aria-current] {
+  background: var(--color-mist);
+}
+.recording-row[aria-current] {
+  box-shadow: inset 3px 0 var(--color-forest);
+}
+.recording-row-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  color: var(--color-forest);
+  background: var(--color-leaf);
+  border-radius: 50%;
+}
+.recording-row[aria-current] .recording-row-icon {
+  color: var(--color-whitepaper);
+  background: var(--color-forest);
+}
+.recording-row-main {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+}
+.recording-row-main strong {
+  color: var(--color-deep);
+  font: 650 0.96rem var(--font-mono);
+}
+.recording-row-main small,
+.recording-row-time small,
+.recording-result small {
+  color: var(--color-muted);
+  font: 0.72rem var(--font-sans);
+}
+.recording-row-main progress {
+  width: 100%;
+  height: 5px;
+  accent-color: var(--color-forest);
+  border: none;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.recording-row-time {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+  color: var(--color-muted);
+  font: 0.85rem var(--font-mono);
+  white-space: nowrap;
+}
+.recording-result {
+  display: grid;
+  gap: 3px;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.recording-result-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-forest);
+  font: 0.8rem var(--font-mono);
+}
+.recording-empty,
+.listening-loading,
+.listening-error {
+  padding: 14px 16px;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+.listening-error {
+  color: var(--color-danger);
+  padding-inline: 0;
+}
+.recording-list-footer {
+  padding-block: 2px;
+}
+@media (min-width: 721px) and (max-width: 920px) {
+  .brand i,
+  .header-actions .setting-button span {
+    display: none;
+  }
+  .desktop-navigation nav {
+    gap: 0;
+  }
+  .desktop-navigation button {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 720px) {
+  .listening-page {
+    padding-top: 8px;
+  }
+  .listening-heading {
+    align-items: start;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .listening-storage {
+    padding-top: 7px;
+    font-size: 0.7rem;
+  }
+  .listening-back {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 36px;
+    color: var(--color-forest);
+    font-weight: 650;
+    font-size: 0.8rem;
+  }
+  .listening-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .recording-player {
+    position: static;
+    padding: 15px;
+  }
+  .recording-tools .secondary,
+  .recording-nav .secondary,
+  .recording-rate select {
+    min-height: 44px;
+  }
+}
 .local-status {
   grid-area: 2 / 2;
   justify-self: end;
