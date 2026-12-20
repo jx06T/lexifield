@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { adjacentCueTimes, cueAt, formatTranscriptSpacing, searchRecordings } from '../src/listening.js'
+import { adjacentCueTimes, cueAt, cueIndexAt, formatTranscriptSpacing, searchRecordings } from '../src/listening.js'
 
 const recordings = JSON.parse(
   readFileSync(new URL('../src/data/level5-listening.json', import.meta.url), 'utf8'),
@@ -30,6 +30,14 @@ test('字幕在對應時間顯示，錄音的靜音間隔不延續舊字幕', ()
   assert.equal(cueAt(cues, 2), 'first')
   assert.equal(cueAt(cues, 3), '')
   assert.equal(cueAt(cues, 5), 'second')
+})
+
+test('逐句字幕的追蹤位置在短暫靜音時保留最近一句', () => {
+  const cues = [[1, 3, 'first'], [5, 8, 'second']]
+  assert.equal(cueIndexAt(cues, 0), -1)
+  assert.equal(cueIndexAt(cues, 2), 0)
+  assert.equal(cueIndexAt(cues, 4), 0)
+  assert.equal(cueIndexAt(cues, 5), 1)
 })
 
 test('上下一句從目前字幕定位，在靜音間隔和錄音兩端也會找到正確字幕', () => {

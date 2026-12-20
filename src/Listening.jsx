@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Headphones,
@@ -15,7 +15,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import { read, save } from './library.js'
-import { adjacentCueTimes, cueAt, formatTime, recordingRange, searchRecordings } from './listening.js'
+import { adjacentCueTimes, cueIndexAt, formatTime, formatTranscriptSpacing, recordingRange, searchRecordings } from './listening.js'
 import recordings from './data/level5-listening.json'
 
 const storageKey = 'listening.level5'
@@ -45,6 +45,68 @@ function loadListening() {
   }
 }
 
+const TranscriptLines = memo(function TranscriptLines({ cues, activeIndex, following, onFollowChange, onSeek, ready }) {
+  const scrollArea = useRef(null)
+  const activeLine = useRef(null)
+  const lastCentered = useRef(-1)
+  const lines = useMemo(() => cues.map(([start, , text]) => ({ start, text: formatTranscriptSpacing(text) })), [cues])
+
+  useLayoutEffect(() => {
+    const area = scrollArea.current
+    const line = activeLine.current
+    if (!following) {
+      lastCentered.current = -1
+      return
+    }
+    if (!line) {
+      area.scrollTo({ top: 0, behavior: 'auto' })
+      lastCentered.current = -1
+      return
+    }
+    const top = area.scrollTop + line.getBoundingClientRect().top - area.getBoundingClientRect().top
+      - (area.clientHeight - line.offsetHeight) / 2
+    const adjacent = lastCentered.current >= 0 && Math.abs(activeIndex - lastCentered.current) <= 1
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    area.scrollTo({ top, behavior: adjacent && !reducedMotion ? 'smooth' : 'auto' })
+    lastCentered.current = activeIndex
+  }, [activeIndex, following])
+
+  function browse() {
+    onFollowChange(false)
+  }
+
+  return (
+    <div
+      ref={scrollArea}
+      className="transcript-lines"
+      role="region"
+      aria-label="逐句字幕"
+      tabIndex={0}
+      onWheel={browse}
+      onPointerDown={browse}
+      onTouchStart={browse}
+      onKeyDown={(event) => {
+        if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) browse()
+      }}
+    >
+      {lines.map(({ start, text }, index) => (
+        <button
+          key={start}
+          ref={index === activeIndex ? activeLine : undefined}
+          className="transcript-line"
+          aria-current={index === activeIndex ? 'true' : undefined}
+          tabIndex={index === Math.max(0, activeIndex) ? 0 : -1}
+          disabled={!ready}
+          onClick={() => onSeek(start)}
+        >
+          <time>{formatTime(start)}</time>
+          <span>{text}</span>
+        </button>
+      ))}
+    </div>
+  )
+})
+
 function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
   const player = useRef(null)
   const pending = useRef(request.at)
@@ -53,6 +115,7 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
   const [duration, setDuration] = useState(track.duration)
   const [ready, setReady] = useState(false)
   const [playing, setPlaying] = useState(false)
+  const [following, setFollowing] = useState(true)
   const [error, setError] = useState('')
 
   function applySeek() {
@@ -72,6 +135,7 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
     pending.current = request.at
     lastSaved.current = request.at
     setTime(request.at)
+    setFollowing(true)
     applySeek()
   }, [request])
 
@@ -111,13 +175,14 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
     }
   }
 
-  function seek(target) {
+  const seek = useCallback((target) => {
     const media = player.current
     if (target === null || !Number.isFinite(media.duration)) return
     const position = Math.max(0, Math.min(media.duration, target))
     media.currentTime = position
     setTime(position)
-  }
+    setFollowing(true)
+  }, [])
 
   function skip(seconds) {
     seek(player.current.currentTime + seconds)
@@ -141,7 +206,7 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
     }
   }
 
-  const cue = cueAt(track.cues, time)
+  const activeIndex = cueIndexAt(track.cues, time + 0.01)
   const sentences = adjacentCueTimes(track.cues, time)
 
   return (
@@ -252,8 +317,19 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition }) {
         </div>
       </div>
       <div className="recording-caption">
-        <div><span>自動轉錄</span><time>{formatTime(time)}</time></div>
-        <p>{cue || '播放錄音後顯示對應文字。'}</p>
+        <div className="recording-caption-heading">
+          <span>逐句字幕</span>
+          {!following && <button className="transcript-follow" onClick={() => setFollowing(true)}>回到目前播放</button>}
+          <time>{formatTime(time)}</time>
+        </div>
+        <TranscriptLines
+          cues={track.cues}
+          activeIndex={activeIndex}
+          following={following}
+          onFollowChange={setFollowing}
+          onSeek={seek}
+          ready={ready}
+        />
       </div>
       <div className="recording-transport" aria-label="播放控制">
         <button className="secondary" disabled={!ready || sentences.previous === null} onClick={() => jumpToSentence('previous')}>

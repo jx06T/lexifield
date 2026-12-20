@@ -14,7 +14,7 @@ export function formatTranscriptSpacing(text) {
     .replace(/([\p{Script=Latin}\p{Decimal_Number}])(?=\p{Script=Han})/gu, '$1 ')
 }
 
-function cueIndexAt(cues, time) {
+export function cueIndexAt(cues, time) {
   let left = 0
   let right = cues.length - 1
   while (left <= right) {

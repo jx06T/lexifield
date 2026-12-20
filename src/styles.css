@@ -433,34 +433,88 @@
   font: 0.72rem var(--font-mono);
 }
 .recording-caption {
-  margin-top: 20px;
-  min-height: 104px;
-  padding: 12px 14px;
-  border-left: 3px solid var(--color-gold);
-  border-radius: 4px 8px 8px 4px;
+  margin-top: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  overflow: hidden;
   background: var(--color-mist);
 }
-.recording-caption > div {
+.recording-caption-heading {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 5px;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-line);
   color: var(--color-muted);
   font-size: 0.75rem;
+  min-height: 42px;
+}
+.recording-caption-heading > time {
+  margin-left: auto;
+}
+.transcript-follow {
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--color-leaf);
+  color: var(--color-forest);
+  font-weight: 650;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.transcript-follow:hover {
+  background: var(--color-pale);
 }
 .recording-caption time,
 .recording-result time {
   font-family: var(--font-mono);
 }
-.recording-caption p {
-  font-size: 1rem;
+.transcript-lines {
+  height: clamp(168px, calc(100dvh - 530px), 248px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  padding: 6px;
+}
+.transcript-line {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  min-height: 42px;
+  border-radius: 7px;
+  text-align: left;
+  color: var(--color-muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
   overflow-wrap: anywhere;
+}
+.transcript-line time {
+  font-size: 0.72rem;
+  white-space: nowrap;
+  color: var(--color-muted);
+}
+.transcript-line:hover:not(:disabled) {
+  background: var(--color-leaf);
+  color: var(--color-deep);
+}
+.transcript-line[aria-current] {
+  background: var(--color-whitepaper);
+  box-shadow: inset 3px 0 var(--color-gold);
+  color: var(--color-deep);
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+.transcript-line[aria-current] time {
+  color: var(--color-forest);
 }
 .recording-transport {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.15fr) repeat(2, minmax(0, 1fr));
   gap: 6px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 .recording-transport button {
   min-width: 0;
@@ -629,6 +683,9 @@
   }
   .recording-transport {
     gap: 4px;
+  }
+  .transcript-lines {
+    height: clamp(160px, calc(100dvh - 490px), 248px);
   }
 }
 @media (pointer: coarse) {
