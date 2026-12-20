@@ -5,7 +5,9 @@ import {
   ChevronRight,
   Headphones,
   HardDrive,
+  Minus,
   Play,
+  Plus,
   RotateCcw,
   RotateCw,
   Search,
@@ -15,7 +17,9 @@ import { cueAt, formatTime, recordingRange, searchRecordings } from './listening
 import recordings from './data/level5-listening.json'
 
 const storageKey = 'listening.level5'
-const speeds = Array.from({ length: 26 }, (_, index) => (15 + index) / 20)
+const minRate = 0.75
+const maxRate = 2.5
+const rateStep = 0.05
 const totalMinutes = Math.round(recordings.reduce((total, track) => total + track.duration, 0) / 60)
 
 function loadListening() {
@@ -33,7 +37,9 @@ function loadListening() {
   return {
     activeId: recordings.find((track) => track.id === saved?.activeId)?.id ?? recordings[0].id,
     positions,
-    rate: speeds.includes(saved?.rate) ? saved.rate : 1,
+    rate: Number.isFinite(saved?.rate) && saved.rate >= minRate && saved.rate <= maxRate
+      ? Math.round(saved.rate * 20) / 20
+      : 1,
   }
 }
 
@@ -142,12 +148,48 @@ function RecordingPlayer({ track, request, rate, onRate, onPosition, previous, n
         <button className="secondary" disabled={!ready} onClick={() => skip(15)} aria-label="快轉 15 秒">
           <RotateCw size={17} /> 15 秒
         </button>
-        <label className="recording-rate">
-          <span>速度</span>
-          <select aria-label="播放速度" value={rate} onChange={(event) => onRate(Number(event.target.value))}>
-            {speeds.map((speed) => <option key={speed} value={speed}>{speed}×</option>)}
-          </select>
-        </label>
+      </div>
+      <div className="recording-rate">
+        <div className="recording-rate-heading">
+          <label htmlFor="recording-speed">播放速度</label>
+          <output htmlFor="recording-speed">{rate.toFixed(2)}×</output>
+        </div>
+        <div className="recording-rate-controls">
+          <button
+            type="button"
+            className="secondary"
+            aria-label="減慢 0.05 倍"
+            disabled={rate <= minRate}
+            onClick={() => onRate(Math.round((rate - rateStep) * 100) / 100)}
+          >
+            <Minus size={18} />
+          </button>
+          <div className="recording-rate-slider">
+            <input
+              id="recording-speed"
+              type="range"
+              min={minRate}
+              max={maxRate}
+              step={rateStep}
+              value={rate}
+              aria-valuetext={`${rate.toFixed(2)} 倍`}
+              onChange={(event) => onRate(Number(event.target.value))}
+            />
+            <div className="recording-rate-limits" aria-hidden="true">
+              <span>{minRate}×</span>
+              <span>{maxRate}×</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="secondary"
+            aria-label="加快 0.05 倍"
+            disabled={rate >= maxRate}
+            onClick={() => onRate(Math.round((rate + rateStep) * 100) / 100)}
+          >
+            <Plus size={18} />
+          </button>
+        </div>
       </div>
       <div className="recording-caption">
         <div><span>自動轉錄</span><time>{formatTime(time)}</time></div>
