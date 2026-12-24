@@ -90,7 +90,9 @@ function App() {
   const [progress, setProgress] = useState(() =>
     loadProgress(id, deck.words.length),
   )
-  const [cardFilter, setCardFilter] = useState(defaultCardFilter)
+  const cardFilter = progress.cardFilter ?? defaultCardFilter
+  const [previewIndex, setPreviewIndex] = useState(null)
+  const studyIndex = previewIndex ?? progress.index
   const { marks, status } = cardFilter
   const filtered = marks.length > 0 || status !== 'all'
   const cards = useMemo(() => filterCards(deck.words, marks, status, new Set(progress.reviewed)),
@@ -199,6 +201,7 @@ function App() {
   }
   function go(index, next = progress) {
     if (index < 0 || index >= deck.words.length) return
+    setPreviewIndex(null)
     audio.stop()
     if (index !== progress.index) audio.warmCard()
     updateProgress({
@@ -210,32 +213,46 @@ function App() {
     setDialog('')
   }
   function applyCardFilter(selected, rows) {
-    setCardFilter(selected)
-    if (!selected.marks.length && selected.status === 'all') return setDialog('')
+    const next = { ...progress, cardFilter: selected }
+    if (!selected.marks.length && selected.status === 'all') {
+      updateProgress({ ...next, index: studyIndex })
+      setPreviewIndex(null)
+      return setDialog('')
+    }
     if (page === 'quiz') pausePractice()
-    const current = rows.find((row) => row.index === progress.index)
-    go((current ?? rows[0]).index)
+    const current = rows.find((row) => row.index === studyIndex)
+    go((current ?? rows[0]).index, next)
   }
   function toggleReviewed() {
-    const { index, reviewed = [] } = progress
+    const index = studyIndex
+    const reviewed = progress.reviewed ?? []
     const next = {
       ...progress,
       visits: { ...progress.visits, [index]: Date.now() },
       reviewed: reviewed.includes(index) ? reviewed.filter((i) => i !== index) : [...reviewed, index],
     }
+    if (previewIndex !== null) {
+      const matches = filterCards(deck.words, marks, status, new Set(next.reviewed))
+      if (matches.some((row) => row.index === index)) return go(index, next)
+      return updateProgress(next)
+    }
     if (status === 'all') return updateProgress(next)
     go(nextAfterReview(cards, index), next)
   }
   const cardIndex = {
-    cards, index: progress.index, saved: progress.saved, onSelect: go,
+    cards, index: studyIndex, saved: progress.saved, onSelect: go,
+    closePreview: () => {
+      audio.stop()
+      setPreviewIndex(null)
+    },
     filtered, openFilter: () => setDialog('filter'),
   }
-  function activateDeck(d) {
-    setCardFilter(defaultCardFilter)
+  function activateDeck(d, next = loadProgress(d.id, d.data.words.length), preview = null) {
+    setPreviewIndex(preview)
     audio.stop()
     setId(d.id)
     persist('active', d.id)
-    setProgress(loadProgress(d.id, d.data.words.length))
+    setProgress(next)
     if (page !== 'study') window.scrollTo(0, 0)
     setPage('study')
   }
@@ -244,14 +261,18 @@ function App() {
     activateDeck(d)
     setDialog('')
   }
-  function openQuizWord(deckId, index) {
+  function openLinkedWord(deckId, index) {
     const deck = decks.find((item) => item.id === deckId)
     if (!deck || !deck.data.words[index]) return
-    if (deckId === id) return go(index)
-    const loaded = loadProgress(deckId, deck.data.words.length)
-    const next = { ...loaded, index, visits: { ...loaded.visits, [index]: Date.now() } }
-    activateDeck(deck)
-    setProgress(next)
+    const loaded = deckId === id ? progress : loadProgress(deckId, deck.data.words.length)
+    const { marks, status } = loaded.cardFilter ?? defaultCardFilter
+    const matches = filterCards(deck.data.words, marks, status, new Set(loaded.reviewed))
+      .some((row) => row.index === index)
+    if (deckId === id && matches) return go(index)
+    // A direct link can temporarily show a word outside this deck's saved selection.
+    const next = { ...loaded, index: matches ? index : loaded.index,
+      visits: { ...loaded.visits, [index]: Date.now() } }
+    activateDeck(deck, next, matches ? null : index)
     persist('progress.' + deckId, next)
   }
   function updateDeck(targetId, metadata) {
@@ -318,7 +339,7 @@ function App() {
     notify('教材已加入本機。')
   }
   function changePage(p) {
-    if (p !== 'study') setCardFilter(defaultCardFilter)
+    if (p !== 'study') setPreviewIndex(null)
     if (p !== page && page === 'quiz') pausePractice()
     audio.stop()
     if (p !== page) window.scrollTo(0, 0)
@@ -423,16 +444,16 @@ function App() {
             </div>
           </div>
         </section>}
-        {page === 'study' && !cards.length && (
+        {page === 'study' && !cards.length && previewIndex === null && (
           <section className="workspace-page review-complete" role="status">
             <h2>{status === 'unreviewed' ? '這批單字都已複習完畢' : '目前沒有符合條件的單字卡'}</h2>
             <div className="actions">
-              <button className="secondary" onClick={() => setCardFilter(defaultCardFilter)}>清除篩選</button>
+              <button className="secondary" onClick={() => applyCardFilter(defaultCardFilter)}>清除篩選</button>
               <button className="primary" onClick={cardIndex.openFilter}>調整篩選</button>
             </div>
           </section>
         )}
-        {page === 'study' && cards.length > 0 && (
+        {page === 'study' && (cards.length > 0 || previewIndex !== null) && (
           <Study
             deck={deck}
             deckId={id}
@@ -440,28 +461,29 @@ function App() {
             updatePractice={updatePractice}
             cardIndex={cardIndex}
             targeted={targeted}
-            reviewed={progress.reviewed?.includes(progress.index) ?? false}
+            reviewed={progress.reviewed?.includes(studyIndex) ?? false}
             toggleReviewed={toggleReviewed}
             audio={audio}
             persist={persist}
             blocked={!!dialog}
             onReview={() => changePage('review')}
             toggleSaved={() => {
-              const saved = progress.saved.includes(progress.index)
-                ? progress.saved.filter((x) => x !== progress.index)
-                : [...progress.saved, progress.index]
+              const saved = progress.saved.includes(studyIndex)
+                ? progress.saved.filter((x) => x !== studyIndex)
+                : [...progress.saved, studyIndex]
               updateProgress({ ...progress, saved })
             }}
           />
         )}
         {page === 'review' && (
-          <Summary key={id} deck={deck} audio={audio} id={id} progress={progress} go={go} />
+          <Summary key={id} deck={deck} audio={audio} id={id} progress={progress}
+            go={(index) => openLinkedWord(id, index)} />
         )}
         {page === 'quiz' && (
           <Quiz key={id} deck={deck} id={id} audio={audio} persist={persist}
             decks={decks} practice={practice} updatePractice={updatePractice}
             pausePractice={pausePractice}
-            openWord={openQuizWord} openBank={() => setDialog('bank')} />
+            openWord={openLinkedWord} openBank={() => setDialog('bank')} />
         )}
         {page === 'listening' && (
           <Suspense fallback={<p className="listening-loading">載入錄音索引…</p>}>

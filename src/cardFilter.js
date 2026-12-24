@@ -10,6 +10,12 @@ export function cardMarks(word) {
 export const defaultCardFilter = { marks: [], status: 'all' }
 export const reviewLabels = { all: '全部', unreviewed: '未複習', reviewed: '已複習' }
 
+export function restoreCardFilter(filter) {
+  if (!Array.isArray(filter?.marks) || !filter.marks.every((m) => typeof m === 'string' && m.trim()) ||
+      !Object.hasOwn(reviewLabels, filter.status)) return defaultCardFilter
+  return { marks: [...new Set(filter.marks)], status: filter.status }
+}
+
 export function matchesReview(status, reviewed) {
   return status === 'all' || reviewed === (status === 'reviewed')
 }

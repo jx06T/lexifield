@@ -2,6 +2,7 @@ import source from './data/level4-round12.txt?raw'
 import { normalizeDeck, parseMaterial } from './material.js'
 import { abilities, skillQuizKey } from './goals.js'
 import { restoreQuiz } from './quiz.js'
+import { restoreCardFilter } from './cardFilter.js'
 
 const glossary = {
   Haste: ['n.', '匆忙', '/heɪst/'],
@@ -112,6 +113,7 @@ export function loadProgress(id, count) {
         Math.min(count - 1, Number.isInteger(p?.index) ? p.index : 0),
       ),
       saved: Array.isArray(p?.saved) ? p.saved : [],
+      ...(p?.cardFilter && { cardFilter: restoreCardFilter(p.cardFilter) }),
       ...(p?.visits && typeof p.visits === 'object' && { visits: p.visits }),
       ...(Array.isArray(p?.reviewed) && {
         reviewed: [...new Set(p.reviewed.filter((i) => Number.isInteger(i) && i >= 0 && i < count))],

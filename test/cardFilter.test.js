@@ -1,6 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cardMarks, filterCards, nextAfterReview } from '../src/cardFilter.js'
+import { cardMarks, defaultCardFilter, filterCards, nextAfterReview, restoreCardFilter } from '../src/cardFilter.js'
+
+test('重新載入字集進度時還原記號與複習狀態，舊進度和無效資料回到全部', () => {
+  for (const status of ['all', 'unreviewed', 'reviewed']) {
+    const filter = { marks: ['星號', '底線'], status }
+    assert.deepEqual(restoreCardFilter(JSON.parse(JSON.stringify(filter))), filter)
+    assert.deepEqual(restoreCardFilter({ marks: [], status }), { marks: [], status })
+  }
+  for (const saved of [undefined, null, { marks: [null], status: 'all' },
+    { marks: [], status: 'unknown' }]) {
+    assert.deepEqual(restoreCardFilter(saved), defaultCardFilter)
+  }
+})
 
 test('同一字集依記號取聯集，保留原順序與筆記和收藏用的索引', () => {
   const words = [

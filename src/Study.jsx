@@ -318,6 +318,7 @@ export function Study({
   const position = cards.findIndex((row) => row.index === index)
   const last = position === cards.length - 1
   function go(at) {
+    if (position < 0) return cardIndex.closePreview()
     if (cards[at]) onSelect(cards[at].index)
   }
   const word = deck.words[index]
@@ -548,7 +549,12 @@ export function Study({
               persist={persist}
             />
           </div>
-          <div className="card-controls">
+          {position < 0 ? (
+            <div className="card-controls">
+              <span className="helper">此字在篩選範圍外</span>
+              <button className="primary" onClick={cardIndex.closePreview}>返回篩選結果</button>
+            </div>
+          ) : <div className="card-controls">
             <button
               className="secondary"
               disabled={position === 0}
@@ -575,7 +581,7 @@ export function Study({
               {last ? (filtered ? '調整篩選' : '看總整理') : '下一張'}
               <ChevronRight size={17} />
             </button>
-          </div>
+          </div>}
         </article>
       </div>
       <aside className="desktop-index">
