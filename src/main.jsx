@@ -36,7 +36,7 @@ import gsatExample from './data/gsat5-example.json'
 import { hasGoals } from './goals.js'
 import { blankPractice, pauseRound, withoutDeck } from './contrast.js'
 import { quizPrompt } from './contrastPrompt.js'
-import { filterCards } from './cardFilter.js'
+import { defaultCardFilter, filterCards, nextAfterReview, reviewLabels } from './cardFilter.js'
 import { CardFilter, IndexList, Study } from './Study.jsx'
 import { Summary } from './Review.jsx'
 import { useSpeech } from './Speech.jsx'
@@ -90,8 +90,11 @@ function App() {
   const [progress, setProgress] = useState(() =>
     loadProgress(id, deck.words.length),
   )
-  const [marks, setMarks] = useState([])
-  const cards = useMemo(() => filterCards(deck.words, marks), [deck, marks])
+  const [cardFilter, setCardFilter] = useState(defaultCardFilter)
+  const { marks, status } = cardFilter
+  const filtered = marks.length > 0 || status !== 'all'
+  const cards = useMemo(() => filterCards(deck.words, marks, status, new Set(progress.reviewed)),
+    [deck.words, marks, status, progress.reviewed])
   const [settings, setSettings] = useState(initial.settings)
   const [preset, setPreset] = useState(() =>
     loadPromptValue('promptPreset', '') === 'gsat5' ? 'gsat5' : 'standard',
@@ -194,31 +197,41 @@ function App() {
     setProgress(next)
     persist('progress.' + id, next)
   }
-  function go(index) {
+  function go(index, next = progress) {
     if (index < 0 || index >= deck.words.length) return
     audio.stop()
     if (index !== progress.index) audio.warmCard()
     updateProgress({
-      ...progress, index,
-      visits: { ...progress.visits, [index]: Date.now() },
+      ...next, index,
+      visits: { ...next.visits, [index]: Date.now() },
     })
     if (page !== 'study') window.scrollTo(0, 0)
     setPage('study')
     setDialog('')
   }
-  function applyMarks(selected, rows) {
-    setMarks(selected)
-    if (!selected.length) return setDialog('')
+  function applyCardFilter(selected, rows) {
+    setCardFilter(selected)
+    if (!selected.marks.length && selected.status === 'all') return setDialog('')
     if (page === 'quiz') pausePractice()
     const current = rows.find((row) => row.index === progress.index)
     go((current ?? rows[0]).index)
   }
+  function toggleReviewed() {
+    const { index, reviewed = [] } = progress
+    const next = {
+      ...progress,
+      visits: { ...progress.visits, [index]: Date.now() },
+      reviewed: reviewed.includes(index) ? reviewed.filter((i) => i !== index) : [...reviewed, index],
+    }
+    if (status === 'all') return updateProgress(next)
+    go(nextAfterReview(cards, index), next)
+  }
   const cardIndex = {
     cards, index: progress.index, saved: progress.saved, onSelect: go,
-    filtered: !!marks.length, openFilter: () => setDialog('filter'),
+    filtered, openFilter: () => setDialog('filter'),
   }
   function activateDeck(d) {
-    setMarks([])
+    setCardFilter(defaultCardFilter)
     audio.stop()
     setId(d.id)
     persist('active', d.id)
@@ -305,7 +318,7 @@ function App() {
     notify('教材已加入本機。')
   }
   function changePage(p) {
-    if (p !== 'study') setMarks([])
+    if (p !== 'study') setCardFilter(defaultCardFilter)
     if (p !== page && page === 'quiz') pausePractice()
     audio.stop()
     if (p !== page) window.scrollTo(0, 0)
@@ -321,7 +334,7 @@ function App() {
     settings: '設定',
     import: '匯入教材',
     index: '本輪單字',
-    filter: '依記號篩選單字卡',
+    filter: '篩選單字卡',
     decks: '字集管理',
     menu: '學習選單',
   }
@@ -382,12 +395,14 @@ function App() {
             <div className="cover-meta">
               <span>
                 <Layers2 size={16} />
-                {marks.length ? cards.length + ' / ' + deck.words.length + ' 張' : deck.words.length + ' 個單字'}
+                {filtered ? cards.length + ' / ' + deck.words.length + ' 張' : deck.words.length + ' 個單字'}
               </span>
-              {(marks.length > 0 || deck.range) && (
+              {(filtered || deck.range) && (
                 <>
                   <i />
-                  <span>{marks.length ? marks.join('、') : '編號 ' + deck.range}</span>
+                  <span>{filtered
+                    ? [...(status === 'all' ? [] : [reviewLabels[status]]), ...marks].join('、')
+                    : '編號 ' + deck.range}</span>
                 </>
               )}
             </div>
@@ -408,7 +423,16 @@ function App() {
             </div>
           </div>
         </section>}
-        {page === 'study' && (
+        {page === 'study' && !cards.length && (
+          <section className="workspace-page review-complete" role="status">
+            <h2>{status === 'unreviewed' ? '這批單字都已複習完畢' : '目前沒有符合條件的單字卡'}</h2>
+            <div className="actions">
+              <button className="secondary" onClick={() => setCardFilter(defaultCardFilter)}>清除篩選</button>
+              <button className="primary" onClick={cardIndex.openFilter}>調整篩選</button>
+            </div>
+          </section>
+        )}
+        {page === 'study' && cards.length > 0 && (
           <Study
             deck={deck}
             deckId={id}
@@ -417,16 +441,7 @@ function App() {
             cardIndex={cardIndex}
             targeted={targeted}
             reviewed={progress.reviewed?.includes(progress.index) ?? false}
-            toggleReviewed={() => {
-              const reviewed = progress.reviewed ?? []
-              updateProgress({
-                ...progress,
-                visits: { ...progress.visits, [progress.index]: Date.now() },
-                reviewed: reviewed.includes(progress.index)
-                  ? reviewed.filter((i) => i !== progress.index)
-                  : [...reviewed, progress.index],
-              })
-            }}
+            toggleReviewed={toggleReviewed}
             audio={audio}
             persist={persist}
             blocked={!!dialog}
@@ -521,7 +536,8 @@ function App() {
             />
           )}
           {dialog === 'filter' && (
-            <CardFilter deck={deck} marks={marks} apply={applyMarks} />
+            <CardFilter deck={deck} filter={cardFilter} reviewed={progress.reviewed}
+              apply={applyCardFilter} />
           )}
           {dialog === 'index' && <IndexList {...cardIndex} />}
           {dialog === 'decks' && (

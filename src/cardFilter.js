@@ -7,11 +7,25 @@ export function cardMarks(word) {
   }).filter(Boolean))]
 }
 
-export function filterCards(words, selected) {
+export const defaultCardFilter = { marks: [], status: 'all' }
+export const reviewLabels = { all: '全部', unreviewed: '未複習', reviewed: '已複習' }
+
+export function matchesReview(status, reviewed) {
+  return status === 'all' || reviewed === (status === 'reviewed')
+}
+
+export function filterCards(words, selected, status = 'all', reviewed = new Set()) {
   const rows = []
   words.forEach((word, index) => {
+    if (!matchesReview(status, reviewed.has(index))) return
     if (!selected.length || cardMarks(word).some((mark) => selected.includes(mark)))
       rows.push({ word, index })
   })
   return rows
+}
+
+export function nextAfterReview(cards, index) {
+  const position = cards.findIndex((row) => row.index === index)
+  if (cards.length <= 1 || position < 0) return index
+  return cards[(position + 1) % cards.length].index
 }

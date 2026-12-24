@@ -14,7 +14,7 @@ import {
   TextQuote,
 } from 'lucide-react'
 import { Listen } from './Speech.jsx'
-import { cardMarks, filterCards } from './cardFilter.js'
+import { cardMarks, defaultCardFilter, filterCards, matchesReview, reviewLabels } from './cardFilter.js'
 import { read } from './library.js'
 import { RelatedWords } from './RelatedWords.jsx'
 import { matchesGoal, scopes, wordChunks } from './goals.js'
@@ -99,24 +99,36 @@ function WordHeading({ word, audio }) {
   )
 }
 
-export function CardFilter({ deck, marks, apply }) {
-  const [selected, setSelected] = useState(marks)
+export function CardFilter({ deck, filter, reviewed, apply }) {
+  const [selected, setSelected] = useState(filter.marks)
+  const [status, setStatus] = useState(filter.status)
   const counts = new Map()
-  for (const word of deck.words) {
-    for (const mark of cardMarks(word)) counts.set(mark, (counts.get(mark) ?? 0) + 1)
+  const done = new Set(reviewed)
+  for (const [index, word] of deck.words.entries()) {
+    const matches = matchesReview(status, done.has(index))
+    for (const mark of cardMarks(word)) counts.set(mark, (counts.get(mark) ?? 0) + Number(matches))
   }
-  const rows = filterCards(deck.words, selected)
+  const rows = filterCards(deck.words, selected, status, done)
   function toggle(mark) {
     setSelected(selected.includes(mark) ? selected.filter((m) => m !== mark) : [...selected, mark])
   }
   return (
     <form className="dialog-body card-filter" onSubmit={(event) => {
       event.preventDefault()
-      apply(selected, rows)
+      if (rows.length) apply({ marks: selected, status }, rows)
     }}>
       <p className="filter-deck">{deck.title}</p>
+      <fieldset>
+        <legend>複習狀態</legend>
+        <div className="mark-choices review-options">
+          {Object.entries(reviewLabels).map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={status === value}
+              onClick={() => setStatus(value)}>{label}</button>
+          ))}
+        </div>
+      </fieldset>
       {counts.size ? <>
-        <p className="helper">可複選，符合任一記號就會顯示。</p>
+        <p className="helper">記號可複選，符合任一項即可。留空只看複習狀態。</p>
         <div className="mark-choices" role="group" aria-label="本字集的記號">
           {[...counts].map(([mark, count]) => (
             <button type="button" key={mark} aria-pressed={selected.includes(mark)}
@@ -127,14 +139,14 @@ export function CardFilter({ deck, marks, apply }) {
             </button>
           ))}
         </div>
-        <p role="status" className="card-matches">
-          符合 {rows.length} / {deck.words.length} 張單字卡
-        </p>
-        <div className="dialog-actions">
-          <button className="secondary" type="button" onClick={() => apply([])}>清除篩選</button>
-          <button className="primary">套用篩選</button>
-        </div>
       </> : <p className="helper">這個字集沒有記號。</p>}
+      <p role="status" className="card-matches">
+        符合 {rows.length} / {deck.words.length} 張單字卡
+      </p>
+      <div className="dialog-actions">
+        <button className="secondary" type="button" onClick={() => apply(defaultCardFilter)}>清除篩選</button>
+        <button className="primary" disabled={!rows.length}>套用篩選</button>
+      </div>
     </form>
   )
 }
@@ -379,7 +391,7 @@ export function Study({
             }}
           >
             <div className="card-top">
-              <button className="number-label" aria-label="依記號篩選單字卡"
+              <button className="number-label" aria-label="依記號與複習狀態篩選單字卡"
                 aria-pressed={filtered} onClick={openFilter}>
                 <span />
                 {deck.level === null
@@ -427,16 +439,16 @@ export function Study({
                 {targeted ? <Translation text={word.meaning} /> : word.meaning}
               </CardMeaning>
             )}
-            {targeted && (
-              <div className="study-goals">
+            <div className="study-goals">
+              {targeted && <>
                 <span className="pos">{scopes[word.goal ?? 'recognition']}</span>
                 {word.spelling && <span className="pos">拼字</span>}
                 {matchesGoal(word, 'important') && <span className="pos">★ 重點字</span>}
-                <button className="review-toggle" aria-pressed={reviewed} onClick={toggleReviewed}>
-                  {reviewed ? '✓ 已複習' : '標為已複習'}
-                </button>
-              </div>
-            )}
+              </>}
+              <button className="review-toggle" aria-pressed={reviewed} onClick={toggleReviewed}>
+                {reviewed ? '✓ 已複習' : '標為已複習'}
+              </button>
+            </div>
             {!!word.labels.length && !targeted && (
               <p className="source-labels">
                 {word.labels
@@ -560,7 +572,7 @@ export function Study({
               className="primary"
               onClick={last ? (filtered ? openFilter : onReview) : () => go(position + 1)}
             >
-              {last ? (filtered ? '重選記號' : '看總整理') : '下一張'}
+              {last ? (filtered ? '調整篩選' : '看總整理') : '下一張'}
               <ChevronRight size={17} />
             </button>
           </div>
