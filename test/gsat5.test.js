@@ -68,18 +68,27 @@ test('學習目標和拼字獨立，星號可篩選，延伸內容不進入題�
   assert.notEqual(skillQuizKey('a', 'spelling'), skillQuizKey('b', 'spelling'))
 })
 
-test('保留舊【】與多義例句，朗讀僅包含所選核心內容', () => {
+test('圈 cold 的指定義項有獨立例句與雙語語塊，朗讀只包含所選核心內容', () => {
   const word = deck.words[1]
-  assert.equal(wordChunks(word).length, 2)
-  assert.equal(word.blocks.filter((b) => b.kind === 'example').length, 2)
+  assert.match(word.markNote, /cold.*稱呼/)
+  assert.deepEqual(wordChunks(word)[2], { en: 'address him as Professor Lee', zh: '稱呼他為李教授' })
+  assert.equal(word.blocks.filter((b) => b.kind === 'example').length, 3)
   const lines = planSpeech([word], ['word', 'meaning', 'en', 'zh', 'chunks'])
-  assert.equal(lines.filter((l) => l.lang === 'zh-TW').length, 3)
+  assert.equal(lines.filter((l) => l.lang === 'zh-TW').length, 4)
   assert.doesNotMatch(JSON.stringify(lines), /【|】|deal with|圈中文|手寫註記|冷門義/)
   assert.deepEqual(planSpeech([word], ['chunks']).map((l) => l.text), [
-    'address the issue', 'gave a short address',
+    'address the issue', 'gave a short address', 'address him as Professor Lee',
   ])
   assert.deepEqual(planSpeech([word], []), [])
   assert.equal(questionsFor(deck, 'recognition')[1].zh, word.meaning)
+})
+
+test('舊式 highlights 搭配中文【】仍可匯入為雙語語塊', () => {
+  const example = sample.words[2].examples[0]
+  const { chunks, ...legacy } = example
+  const old = { ...sample.words[2], chunks: [], examples: [{ ...legacy, highlights: [chunks[0].en] }] }
+  const [word] = normalizeDeck({ ...sample, words: [old] }).words
+  assert.deepEqual(wordChunks(word), chunks)
 })
 
 test('檢查五級模式、掃描數、來源編號、學習目標與雙語語塊', () => {

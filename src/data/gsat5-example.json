@@ -5,7 +5,7 @@
   "batch": "第一批",
   "range": "1–120",
   "scanCount": 120,
-  "focus": ["閱讀時掌握關鍵語意，練習表達共識。"],
+  "focus": ["建立核心語意記憶，掌握重要搭配及指定冷門義。"],
   "words": [
     {
       "number": 7,
@@ -24,17 +24,20 @@
         }
       ],
       "chunks": [{"en": "a broad consensus", "zh": "廣泛的共識"}],
-      "notes": ["易混字：consent 指同意或允許，consensus 指群體的共識。"]
+      "notes": [
+        "易混字：consent 指同意或允許，consensus 指群體的共識。",
+        "字源：con- 表示共同，與表示感受、想法的拉丁語 sentire 有關，可理解為共同的看法。"
+      ]
     },
     {
       "number": 36,
       "word": "address",
       "pos": "v. / n.",
-      "meaning": "處理、應對；演說",
+      "meaning": "地址；處理、應對；演說；稱呼",
       "goal": "recognition",
       "spelling": false,
       "marks": ["圈中文", "圈詞性", "圈 cold", "手寫註記"],
-      "markNote": "圈了動詞的「處理」，旁邊寫了 deal with？",
+      "markNote": "圈了動詞的「處理」，旁邊寫了 deal with？教材 cold 標記指向動詞的「稱呼」。",
       "blocks": [
         {"kind": "sense", "text": "v. 處理、應對"},
         {
@@ -42,7 +45,7 @@
           "en": "We need to address the issue before it gets worse.",
           "zh": "我們需要在情況惡化前【處理這個問題】。",
           "pos": "v.",
-          "highlights": ["address the issue"]
+          "chunks": [{"en": "address the issue", "zh": "處理這個問題"}]
         },
         {"kind": "sense", "text": "n. 演說"},
         {
@@ -52,15 +55,22 @@
           "pos": "n.",
           "chunks": [{"en": "gave a short address", "zh": "發表了簡短演說"}]
         },
-        {"kind": "note", "text": "address 後面直接接受詞，deal with 要保留 with。"},
-        {"kind": "note", "text": "冷門義：address 也可指稱呼某人。"}
+        {"kind": "sense", "text": "v. 稱呼（教材標記的冷門義）"},
+        {
+          "kind": "example",
+          "en": "Students usually address him as Professor Lee.",
+          "zh": "學生通常【稱呼他為李教授】。",
+          "pos": "v.",
+          "chunks": [{"en": "address him as Professor Lee", "zh": "稱呼他為李教授"}]
+        },
+        {"kind": "note", "text": "address 後面直接接受詞，deal with 要保留 with。"}
       ]
     },
     {
       "number": 89,
       "word": "accommodate",
       "pos": "v.",
-      "meaning": "容納",
+      "meaning": "容納；配合需求",
       "goal": "recognition",
       "spelling": true,
       "marks": ["底線"],
@@ -68,10 +78,14 @@
         {
           "en": "The hall can accommodate up to 300 people.",
           "zh": "這座大廳【最多可容納三百人】。",
-          "highlights": ["accommodate up to 300 people"]
+          "chunks": [{"en": "accommodate up to 300 people", "zh": "最多可容納三百人"}]
         }
       ],
-      "notes": ["拼字：兩個 c、兩個 m。"]
+      "notes": [
+        "拼字：兩個 c、兩個 m。",
+        "accommodation 為名詞，常指住宿，也可指調整或配合。"
+      ],
+      "chunks": [{"en": "accommodate students’ needs", "zh": "配合學生需求"}]
     },
     {
       "number": 115,
@@ -84,9 +98,13 @@
       "examples": [
         {
           "en": "Many students are reluctant to ask for help.",
-          "zh": "許多學生不願意求助。",
+          "zh": "許多學生【不願意求助】。",
           "chunks": [{"en": "are reluctant to ask for help", "zh": "不願意求助"}]
         }
+      ],
+      "notes": [
+        "常見句型：be reluctant to do sth。",
+        "reluctance（n.）不情願；reluctantly（adv.）不情願地。"
       ]
     }
   ]
