@@ -1,0 +1,93 @@
+{
+  "title": "學測五級單字｜第一批",
+  "mode": "gsat5",
+  "level": 5,
+  "batch": "第一批",
+  "range": "1–120",
+  "scanCount": 120,
+  "focus": ["閱讀時掌握關鍵語意，練習表達共識。"],
+  "words": [
+    {
+      "number": 7,
+      "word": "consensus",
+      "pos": "n.",
+      "meaning": "共識",
+      "goal": "production",
+      "spelling": true,
+      "marks": ["圈英文", "三角形", "底線", "星號"],
+      "examples": [
+        {
+          "en": "The committee finally reached a consensus.",
+          "zh": "委員會終於【達成共識】。",
+          "pos": "n.",
+          "chunks": [{"en": "reached a consensus", "zh": "達成共識"}]
+        }
+      ],
+      "chunks": [{"en": "a broad consensus", "zh": "廣泛的共識"}],
+      "notes": ["易混字：consent 指同意或允許，consensus 指群體的共識。"]
+    },
+    {
+      "number": 36,
+      "word": "address",
+      "pos": "v. / n.",
+      "meaning": "處理、應對；演說",
+      "goal": "recognition",
+      "spelling": false,
+      "marks": ["圈中文", "圈詞性", "圈 cold", "手寫註記"],
+      "markNote": "圈了動詞的「處理」，旁邊寫了 deal with？",
+      "blocks": [
+        {"kind": "sense", "text": "v. 處理、應對"},
+        {
+          "kind": "example",
+          "en": "We need to address the issue before it gets worse.",
+          "zh": "我們需要在情況惡化前【處理這個問題】。",
+          "pos": "v.",
+          "highlights": ["address the issue"]
+        },
+        {"kind": "sense", "text": "n. 演說"},
+        {
+          "kind": "example",
+          "en": "She gave a short address at the ceremony.",
+          "zh": "她在典禮上【發表了簡短演說】。",
+          "pos": "n.",
+          "chunks": [{"en": "gave a short address", "zh": "發表了簡短演說"}]
+        },
+        {"kind": "note", "text": "address 後面直接接受詞，deal with 要保留 with。"},
+        {"kind": "note", "text": "冷門義：address 也可指稱呼某人。"}
+      ]
+    },
+    {
+      "number": 89,
+      "word": "accommodate",
+      "pos": "v.",
+      "meaning": "容納",
+      "goal": "recognition",
+      "spelling": true,
+      "marks": ["底線"],
+      "examples": [
+        {
+          "en": "The hall can accommodate up to 300 people.",
+          "zh": "這座大廳【最多可容納三百人】。",
+          "highlights": ["accommodate up to 300 people"]
+        }
+      ],
+      "notes": ["拼字：兩個 c、兩個 m。"]
+    },
+    {
+      "number": 115,
+      "word": "reluctant",
+      "pos": "adj.",
+      "meaning": "不情願的",
+      "goal": "production",
+      "spelling": false,
+      "marks": ["三角形", "星號"],
+      "examples": [
+        {
+          "en": "Many students are reluctant to ask for help.",
+          "zh": "許多學生不願意求助。",
+          "chunks": [{"en": "are reluctant to ask for help", "zh": "不願意求助"}]
+        }
+      ]
+    }
+  ]
+}

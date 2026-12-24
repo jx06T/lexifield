@@ -1,0 +1,306 @@
+{
+  "mode": "contrast",
+  "level": 4,
+  "words": [
+    {
+      "number": 496,
+      "word": "Haste",
+      "related": [
+        {
+          "word": "hasten",
+          "type": "derivation",
+          "meaning": "加快、促使提早發生",
+          "reason": "是動詞，題目要求的是表示匆忙狀態的名詞。",
+          "verified": true
+        },
+        {
+          "word": "hasty",
+          "type": "derivation",
+          "meaning": "倉促的",
+          "reason": "是形容詞，須修飾名詞，不能單獨指匆忙的狀態。",
+          "verified": true
+        },
+        {
+          "word": "hustle",
+          "type": "form",
+          "meaning": "忙碌奔走、努力爭取",
+          "reason": "強調忙著行動或爭取機會，並非因急著完成某事而欠缺考慮。",
+          "verified": true
+        },
+        {
+          "word": "waste",
+          "type": "sound",
+          "meaning": "浪費",
+          "reason": "與 haste 押韻，語意是浪費資源，與急於行動不同。",
+          "verified": true
+        }
+      ],
+      "questions": [
+        {
+          "type": "derivation",
+          "prompt": "In her ____ to evacuate, Nora forgot to take her keys.",
+          "answer": "haste",
+          "meaning": "匆忙，急著做某事的狀態",
+          "usage": "in one’s haste to + V",
+          "verified": true,
+          "options": [
+            {
+              "text": "haste",
+              "reason": "所有格 her 後接名詞，in her haste to 表示她急著做某事。"
+            },
+            {
+              "text": "hasten",
+              "reason": "動詞「加快」，這裡缺名詞。"
+            },
+            {
+              "text": "hastily",
+              "reason": "副詞「匆忙地」，只能修飾動作。"
+            },
+            {
+              "text": "hasty",
+              "reason": "形容詞「草率的」，後面還需名詞。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "number": 497,
+      "word": "Hasten",
+      "related": [
+        {
+          "word": "fasten",
+          "type": "form",
+          "meaning": "繫緊、固定",
+          "reason": "fasten 指把物件扣好，不表示讓過程提早完成。",
+          "verified": true
+        }
+      ],
+      "questions": [
+        {
+          "type": "form",
+          "prompt": "The seedlings are growing too slowly. More sunlight may ____ their growth, allowing us to harvest sooner.",
+          "answer": "hasten",
+          "meaning": "使進程加快",
+          "usage": "hasten growth / hasten recovery",
+          "verified": true,
+          "options": [
+            {
+              "text": "hasten",
+              "reason": "多照陽光能讓幼苗生長得更快，呼應 sooner。"
+            },
+            {
+              "text": "fasten",
+              "reason": "意為扣緊，不能把生長過程扣緊。"
+            },
+            {
+              "text": "lessen",
+              "reason": "表示減少，與提早收成的目的相反。"
+            },
+            {
+              "text": "flatten",
+              "reason": "把物體壓平，無法表示加速生長。"
+            }
+          ]
+        },
+        {
+          "type": "cloze",
+          "sentence": "The new treatment was designed to hasten recovery by cutting the time patients needed to heal from six weeks to three.",
+          "answer": "hasten",
+          "meaning": "加快康復",
+          "usage": "hasten recovery",
+          "verified": true,
+          "options": [
+            {
+              "text": "hasten",
+              "reason": "從六週縮短到三週，直接說明治療目的是加快復原。"
+            },
+            {
+              "text": "delay",
+              "reason": "delay recovery 會延長復原所需的時間，與縮短三週相反。"
+            },
+            {
+              "text": "monitor",
+              "reason": "monitor recovery 是追蹤復原情況，單純觀察無法表達縮短療程的作用。"
+            },
+            {
+              "text": "sustain",
+              "reason": "sustain recovery 指維持復原的進展，題目明確比較的是復原速度。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "number": 504,
+      "word": "Hive",
+      "related": [],
+      "questions": [
+        {
+          "type": "sense",
+          "prompt": "The newsroom was a hive of activity as reporters rushed to check the election results. What does “hive” describe here?",
+          "answer": "忙碌的場所",
+          "meaning": "許多人忙著工作的地方",
+          "usage": "a hive of activity",
+          "verified": true,
+          "options": [
+            {
+              "text": "忙碌的場所",
+              "reason": "記者忙著查證結果，hive 比喻多人忙碌的場所。"
+            },
+            {
+              "text": "真正的蜂巢",
+              "reason": "文中主體是新聞編輯室，沒有在描述蜜蜂的住所。",
+              "word": "beehive"
+            },
+            {
+              "text": "皮膚上的疹塊",
+              "reason": "皮膚症狀通常用複數 hives，本句描述的是工作場所。",
+              "word": "hives"
+            },
+            {
+              "text": "一群蜜蜂",
+              "reason": "記者是忙碌的人，這裡沒有指實際的蜂群。",
+              "word": "swarm"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "number": 518,
+      "word": "Identical",
+      "related": [],
+      "questions": [
+        {
+          "type": "collocation",
+          "prompt": "Except for the date, the second document was identical ____ the first.",
+          "answer": "to",
+          "meaning": "與……完全相同",
+          "usage": "be identical to sth",
+          "verified": true,
+          "options": [
+            {
+              "text": "to",
+              "reason": "以 to 引出比較對象，表示兩份文件內容相同。"
+            },
+            {
+              "text": "from",
+              "reason": "different from 表示不同，不能沿用到 identical。"
+            },
+            {
+              "text": "as",
+              "reason": "the same as 的介系詞不能照搬到 identical。"
+            },
+            {
+              "text": "for",
+              "reason": "for 可引出適用的人或目的，這裡要引出比較對象。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "number": 537,
+      "word": "Impression",
+      "related": [],
+      "questions": [
+        {
+          "type": "basic",
+          "prompt": "Which expression means「留下好印象」？",
+          "answer": "make a good impression",
+          "meaning": "別人對你的初步觀感",
+          "usage": "make a good impression on sb",
+          "verified": true,
+          "options": [
+            {
+              "text": "make a good impression",
+              "reason": "impression 是留下的觀感。"
+            },
+            {
+              "text": "get a good impression",
+              "reason": "get a good impression of someone 是你對他人產生好感。題目要表達的是讓他人對你有好感。",
+              "word": "get a good impression of"
+            },
+            {
+              "text": "do a good impression of someone",
+              "reason": "do an impression of someone 指模仿某人的聲音或舉止。這個選項表示模仿得很像。",
+              "word": "do an impression of"
+            },
+            {
+              "text": "be under the impression that ...",
+              "reason": "這個片語表示自己原以為某事為真，後面接想法的內容。",
+              "word": "be under the impression that"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "number": 536,
+      "word": "Imply",
+      "related": [],
+      "questions": [
+        {
+          "type": "similar",
+          "prompt": "Which verb means “to suggest something without saying it directly,” from the speaker’s point of view?",
+          "answer": "imply",
+          "meaning": "暗示，話中隱含某個意思",
+          "usage": "imply that ...",
+          "verified": true,
+          "options": [
+            {
+              "text": "imply",
+              "reason": "說話者透過措辭間接傳達訊息。"
+            },
+            {
+              "text": "infer",
+              "reason": "聽者根據線索推論，方向與題目相反。"
+            },
+            {
+              "text": "state",
+              "reason": "明白說出，違反 without saying it directly。"
+            },
+            {
+              "text": "deny",
+              "reason": "否認一件事，不等於暗示。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "number": 538,
+      "word": "Impulse",
+      "related": [],
+      "questions": [
+        {
+          "type": "gsat",
+          "prompt": "Mia had no plans to buy anything. At the checkout, however, she suddenly felt an irresistible ____ to buy a bright red umbrella, even though she already owned three.",
+          "answer": "impulse",
+          "meaning": "突如其來的衝動",
+          "usage": "feel an impulse to do sth",
+          "verified": true,
+          "options": [
+            {
+              "text": "impulse",
+              "reason": "suddenly 和沒有購物計畫指出一時興起的衝動。"
+            },
+            {
+              "text": "obligation",
+              "reason": "義務需要承諾或責任，文中描述的是突發欲望。"
+            },
+            {
+              "text": "incentive",
+              "reason": "incentive 指促使人行動的誘因，文中沒有提到誘因，只有突然湧現的欲望。"
+            },
+            {
+              "text": "intention",
+              "reason": "intention 是打算採取行動的意圖。irresistible 表示難以克制，配合 suddenly 指向臨時湧現的欲望。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

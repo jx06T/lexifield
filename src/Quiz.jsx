@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Eye, GraduationCap, RotateCcw } from 'lucide-react'
-import { prefix, read } from './library.js'
+import { loadQuiz, prefix, read } from './library.js'
 import { recordQuizAnswer, restoreQuiz } from './quiz.js'
 import { Listen } from './Speech.jsx'
+import { ContrastQuiz } from './ContrastQuiz.jsx'
+import { abilities, hasGoals, matchesGoal, questionsFor, scopes, skillQuizKey } from './goals.js'
 
-function QuizStats({ questions, history }) {
+function QuizStats({ questions, history, recognition }) {
   const practiced = questions.filter((_, index) => history[index])
   let correct = 0
   let wrong = 0
@@ -36,7 +38,7 @@ function QuizStats({ questions, history }) {
               if (!record) return null
               return (
                 <li key={index}>
-                  <span>{question.zh}</span>
+                  <span>{recognition ? question.en : question.zh}</span>
                   <small>對 {record.correct} · 錯 {record.wrong}</small>
                   {!record.lastCorrect && <small className="quiz-missed">上次答錯</small>}
                 </li>
@@ -49,30 +51,92 @@ function QuizStats({ questions, history }) {
   )
 }
 
-function loadQuiz(storageKey, questionCount) {
-  try {
-    return restoreQuiz(read(storageKey, null), questionCount)
-  } catch {
-    return restoreQuiz(null, questionCount)
-  }
+const instructions = {
+  recognition: '看英文，回想核心詞義',
+  production: '看中文，回想英文',
+  spelling: '看詞義，拼出單字',
+  chunk: '依中文提示回想英文語塊',
 }
 
-export function Quiz({ deck, id, audio, persist }) {
+export function Quiz(props) {
+  const { deck, id, persist, audio } = props
+  const [contrast, setContrast] = useState(() => props.practice.round?.owner === id &&
+    !props.practice.round.paused)
+  const targeted = hasGoals(deck)
+  const includeOriginal = deck.mode !== 'gsat5' || deck.phrases.some((p) => p.en)
+  const [skill, setSkill] = useState(() => {
+    if (!targeted) return 'original'
+    try {
+      const saved = read('quizSkill.' + id, '')
+      if (Object.hasOwn(abilities, saved) || (includeOriginal && saved === 'original')) return saved
+    } catch {
+      // Fall back to this deck's default ability.
+    }
+    return deck.mode === 'gsat5' ? 'recognition' : 'original'
+  })
+  return (
+    <section className="workspace-page quiz-page">
+      <div className="exam-tabs" role="group" aria-label="作答方式">
+        {['回想與拼字', '四選一辨析'].map((label, i) => (
+          <button key={label} aria-pressed={contrast === Boolean(i)} onClick={() => {
+            audio.stop()
+            if (contrast && !i) props.pausePractice()
+            setContrast(Boolean(i))
+          }}>{label}</button>
+        ))}
+      </div>
+      {contrast ? <ContrastQuiz {...props} /> : <>
+      {targeted && (
+        <label className="ability-select">
+          測驗能力
+          <select
+            className="text-field"
+            value={skill}
+            onChange={(event) => {
+              audio.stop()
+              setSkill(event.target.value)
+              persist('quizSkill.' + id, event.target.value)
+            }}
+          >
+            {Object.entries(abilities).map(([key, label]) => (
+              <option key={key} value={key}>{label}（{questionsFor(deck, key).length} 題）</option>
+            ))}
+            {includeOriginal && <option value="original">原有回想測驗</option>}
+          </select>
+        </label>
+      )}
+      <QuizSession key={skill} {...props} skill={skill} />
+      </>}
+    </section>
+  )
+}
+
+function QuizSession({ deck, id, audio, persist, skill }) {
+  const original = skill === 'original'
+  const recognition = skill === 'recognition'
   const phraseQuestions = deck.phrases.filter((phrase) => phrase.en)
-  const questions = phraseQuestions.length
-    ? phraseQuestions
-    : deck.words
-        .filter((word) => word.meaning)
-        .map((word) => ({ zh: word.meaning, en: word.word }))
-  const storageKey = 'quiz.' + id
+  const [questions] = useState(() => {
+    if (!original) return questionsFor(deck, skill)
+    if (phraseQuestions.length) return phraseQuestions
+    return deck.words
+      .filter((word) => word.meaning)
+      .map((word) => ({ zh: word.meaning, en: word.word }))
+  })
+  const storageKey = original ? 'quiz.' + id : skillQuizKey(id, skill)
   const questionCount = questions.length
   const [session, setSession] = useState(() => loadQuiz(storageKey, questionCount))
   const [scope, setScope] = useState('all')
+  const [goal, setGoal] = useState('all')
   const [count, setCount] = useState(() => String(Math.min(10, questionCount)))
   const unsaved = useRef(false)
   const { round, results, paused, seen, draft, history } = session
   const current = questions[round?.[results.length]]
-  const indices = questions.map((_, index) => index)
+  function inScope(filter) {
+    return questions.map((_, index) => index).filter((index) =>
+      filter === 'all' || matchesGoal(deck.words[questions[index].index], filter),
+    )
+  }
+  const indices = inScope(goal)
   const unanswered = indices.filter((index) => !history[index])
   const wrong = indices.filter((index) => history[index]?.lastCorrect === false)
   const attempts = (index) => history[index].correct + history[index].wrong
@@ -85,7 +149,7 @@ export function Quiz({ deck, id, audio, persist }) {
     wrong,
   }
   const pool = pools[scope]
-  const missingAnswers = deck.phrases.length - phraseQuestions.length
+  const missingAnswers = original ? deck.phrases.length - phraseQuestions.length : 0
 
   useEffect(() => {
     function sync(event) {
@@ -148,7 +212,7 @@ export function Quiz({ deck, id, audio, persist }) {
     audio.stop()
     if (!pool.length) {
       setScope('all')
-      setCount(String(Math.min(10, questionCount)))
+      setCount(String(Math.min(10, indices.length)))
     } else if (Number(count) > pool.length) {
       setCount(String(pool.length))
     }
@@ -157,10 +221,12 @@ export function Quiz({ deck, id, audio, persist }) {
 
   const setup = paused || !round
   return (
-    <section className="workspace-page quiz-page">
+    <>
       <div className="page-heading">
         <GraduationCap />
-        <h2>{phraseQuestions.length ? '語塊回想測驗' : '單字回想測驗'}</h2>
+        <h2>{original
+          ? (phraseQuestions.length ? '語塊回想測驗' : '單字回想測驗')
+          : abilities[skill] + '測驗'}</h2>
       </div>
 
       {setup ? (
@@ -183,8 +249,27 @@ export function Quiz({ deck, id, audio, persist }) {
                   start(pool.slice(0, size))
               }}
             >
-              <h3>看中文，回想英文</h3>
+              <h3>{instructions[skill] ?? instructions.production}</h3>
               <p className="helper">核對答案後，用「記住了」或「再練習」記下答對或答錯。</p>
+              {!original && (
+                <label>
+                  學習目標
+                  <select
+                    className="text-field"
+                    value={goal}
+                    onChange={(event) => {
+                      const next = event.target.value
+                      setGoal(next)
+                      setScope('all')
+                      setCount(String(Math.min(10, inScope(next).length)))
+                    }}
+                  >
+                    {Object.entries(scopes).map(([key, label]) => (
+                      <option key={key} value={key}>{label}（{inScope(key).length} 題）</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <div className="quiz-options">
                 <label>
                   題目範圍
@@ -197,7 +282,7 @@ export function Quiz({ deck, id, audio, persist }) {
                       setCount(String(Math.min(10, pools[next].length)))
                     }}
                   >
-                    <option value="all">全部題庫（{questionCount}）</option>
+                    <option value="all">全部題庫（{indices.length}）</option>
                     <option value="unanswered" disabled={!unanswered.length}>
                       尚未作答（{unanswered.length}）
                     </option>
@@ -242,12 +327,15 @@ export function Quiz({ deck, id, audio, persist }) {
               </button>
             </form>
           ) : (
-            <p>請匯入含有中英文語塊或單字詞義的教材。</p>
+            <p>{original ? '請匯入含有中英文語塊或單字詞義的教材。' :
+              '本批沒有符合這項能力的題目，請切換測驗能力。'}</p>
           )}
           {missingAnswers > 0 && (
             <p className="helper">有 {missingAnswers} 組語塊缺少英文答案，已略過。</p>
           )}
-          {questionCount > 0 && <QuizStats questions={questions} history={history} />}
+          {questionCount > 0 && (
+            <QuizStats questions={questions} history={history} recognition={recognition} />
+          )}
         </div>
       ) : current ? (
         <div className="quiz-content">
@@ -256,10 +344,21 @@ export function Quiz({ deck, id, audio, persist }) {
             <button className="secondary" onClick={openSetup}>暫停測驗</button>
           </div>
           <progress value={results.length} max={round.length} aria-label="測驗進度" />
-          <h3>{current.zh}</h3>
+          <h3>{recognition ? current.en : current.zh}</h3>
+          {current.context && <p lang="en" className="quiz-context">{current.context}</p>}
+          {recognition && <Listen audio={audio} text={current.en} />}
+          {skill === 'spelling' && (
+            <button className="secondary" onClick={() => audio.speak(current.en)}>
+              {audio.playing === current.en ? '停止朗讀' : '聽發音'}
+            </button>
+          )}
           <input
             className="text-field"
-            placeholder="輸入英文，或在心中作答"
+            placeholder={recognition ? '輸入中文，或在心中作答' : '輸入英文，或在心中作答'}
+            autoComplete="off"
+            spellCheck={skill === 'spelling' ? false : undefined}
+            autoCorrect={skill === 'spelling' ? 'off' : undefined}
+            autoCapitalize={skill === 'spelling' ? 'none' : undefined}
             aria-label="我的答案"
             value={draft}
             disabled={seen}
@@ -277,9 +376,16 @@ export function Quiz({ deck, id, audio, persist }) {
               <div className="answer">
                 <span>教材答案</span>
                 <div>
-                  {current.en}
-                  <Listen audio={audio} text={current.en} />
+                  {recognition ? current.zh : current.en}
+                  {!recognition && <Listen audio={audio} text={current.en} />}
                 </div>
+                {skill === 'spelling' && draft.trim() && (
+                  <p role="status" className="helper">
+                    {draft.trim().toLowerCase() === current.en.toLowerCase()
+                      ? '拼字相符'
+                      : '拼字有差異，請對照教材答案。'}
+                  </p>
+                )}
               </div>
               <div className="actions">
                 <button className="secondary" onClick={() => grade(false)}>
@@ -317,9 +423,9 @@ export function Quiz({ deck, id, audio, persist }) {
             )}
             <button className="secondary" onClick={openSetup}>設定下一輪</button>
           </div>
-          <QuizStats questions={questions} history={history} />
+          <QuizStats questions={questions} history={history} recognition={recognition} />
         </div>
       )}
-    </section>
+    </>
   )
 }

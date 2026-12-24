@@ -1,5 +1,7 @@
 import source from './data/level4-round12.txt?raw'
 import { normalizeDeck, parseMaterial } from './material.js'
+import { abilities, skillQuizKey } from './goals.js'
+import { restoreQuiz } from './quiz.js'
 
 const glossary = {
   Haste: ['n.', '匆忙', '/heɪst/'],
@@ -61,10 +63,21 @@ export function read(key, fallback) {
 export function save(key, value) {
   localStorage.setItem(prefix + key, JSON.stringify(value))
 }
+
+export function loadQuiz(storageKey, questionCount) {
+  try {
+    return restoreQuiz(read(storageKey, null), questionCount)
+  } catch {
+    return restoreQuiz(null, questionCount)
+  }
+}
 export function removeDeckProgress(id) {
   localStorage.removeItem(prefix + 'progress.' + id)
   localStorage.removeItem(prefix + 'quiz.' + id)
   localStorage.removeItem(prefix + 'notes.' + id)
+  localStorage.removeItem(prefix + 'quizSkill.' + id)
+  for (const skill of Object.keys(abilities))
+    localStorage.removeItem(prefix + skillQuizKey(id, skill))
 }
 export function readCustomDecks() {
   return read('decks', []).map(({ id, data }) => ({
@@ -99,6 +112,10 @@ export function loadProgress(id, count) {
         Math.min(count - 1, Number.isInteger(p?.index) ? p.index : 0),
       ),
       saved: Array.isArray(p?.saved) ? p.saved : [],
+      ...(p?.visits && typeof p.visits === 'object' && { visits: p.visits }),
+      ...(Array.isArray(p?.reviewed) && {
+        reviewed: [...new Set(p.reviewed.filter((i) => Number.isInteger(i) && i >= 0 && i < count))],
+      }),
     }
   } catch {
     return { index: 0, saved: [] }

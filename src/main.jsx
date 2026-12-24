@@ -22,6 +22,7 @@ import { Quiz } from './Quiz.jsx'
 import {
   loadLibrary,
   loadProgress,
+  prefix,
   read,
   readCustomDecks,
   removeDeckProgress,
@@ -30,6 +31,11 @@ import {
 import { normalizeDeck } from './material.js'
 import { createPrompt } from './prompt.js'
 import masterPrompt from './data/master-prompt.md?raw'
+import gsatPrompt from './data/gsat5-prompt.md?raw'
+import gsatExample from './data/gsat5-example.json'
+import { hasGoals } from './goals.js'
+import { blankPractice, pauseRound, withoutDeck } from './contrast.js'
+import { quizPrompt } from './contrastPrompt.js'
 import { IndexList, Study } from './Study.jsx'
 import { Summary } from './Review.jsx'
 import { useSpeech } from './Speech.jsx'
@@ -42,16 +48,19 @@ const tabs = [
   ['listening', '單字錄音', Headphones],
 ]
 const Listening = lazy(() => import('./Listening.jsx'))
-const promptTemplate = createPrompt(masterPrompt)
+const prompts = {
+  standard: createPrompt(masterPrompt),
+  gsat5: createPrompt(gsatPrompt + '\n\n格式範例\n\n' + JSON.stringify(gsatExample, null, 2)),
+}
 
-function loadPromptSupplement() {
+function loadPromptValue(key, fallback) {
   try {
-    const saved = read('promptSupplement', null)
+    const saved = read(key, null)
     if (typeof saved === 'string') return saved
   } catch {
     // Use the included example if browser storage is unavailable.
   }
-  return promptTemplate.defaultSupplement
+  return fallback
 }
 
 function ModeNavigation({ page, onChange, children }) {
@@ -81,12 +90,79 @@ function App() {
     loadProgress(id, deck.words.length),
   )
   const [settings, setSettings] = useState(initial.settings)
-  const [promptSupplement, setPromptSupplement] = useState(loadPromptSupplement)
+  const [preset, setPreset] = useState(() =>
+    loadPromptValue('promptPreset', '') === 'gsat5' ? 'gsat5' : 'standard',
+  )
+  const [supplements, setSupplements] = useState(() => ({
+    standard: loadPromptValue('promptSupplement', prompts.standard.defaultSupplement),
+    gsat5: loadPromptValue('gsat5Supplement', prompts.gsat5.defaultSupplement),
+  }))
+  function choosePreset(value) {
+    setPreset(value)
+    persist('promptPreset', value)
+  }
+  const targeted = hasGoals(deck)
   const [page, setPage] = useState(() => window.location.hash === '#listening' ? 'listening' : 'study')
   const [dialog, setDialog] = useState('')
+  const [practice, setPractice] = useState(() => {
+    try {
+      const saved = read('contrast', null)
+      if (saved?.cards && saved.edits && Array.isArray(saved.attempts)) return saved
+      return blankPractice
+    } catch {
+      return blankPractice
+    }
+  })
+  function updatePractice(next) {
+    let latest
+    try {
+      latest = read('contrast', null)
+    } catch {
+      notify('辨析紀錄暫時無法讀取，請檢查本機儲存。')
+      return false
+    }
+    if (latest && latest.revision !== practice.revision) {
+      setPractice(latest)
+      notify('另一個分頁已更新辨析紀錄，請核對目前進度後再操作。')
+      return false
+    }
+    const record = { ...next, revision: (practice.revision ?? 0) + 1 }
+    if (!persist('contrast', record)) return false
+    setPractice(record)
+    notify('')
+    return true
+  }
   const [notice, notify] = useState(initial.error || '')
   const [storeFailed, setStoreFailed] = useState(!!initial.error)
   const audio = useSpeech(settings, notify)
+  function pausePractice() {
+    const round = pauseRound(practice.round)
+    if (round !== practice.round) updatePractice({ ...practice, round })
+  }
+  useEffect(() => {
+    if (!practice.round || practice.round.paused || practice.round.pending) return
+    function pauseHidden() {
+      if (document.hidden) pausePractice()
+    }
+    document.addEventListener('visibilitychange', pauseHidden)
+    window.addEventListener('pagehide', pausePractice)
+    return () => {
+      document.removeEventListener('visibilitychange', pauseHidden)
+      window.removeEventListener('pagehide', pausePractice)
+    }
+  }, [practice])
+  useEffect(() => {
+    function syncPractice(event) {
+      if (event.key !== prefix + 'contrast') return
+      try {
+        setPractice(read('contrast', null) ?? blankPractice)
+      } catch {
+        notify('無法同步其他分頁的辨析紀錄。')
+      }
+    }
+    window.addEventListener('storage', syncPractice)
+    return () => window.removeEventListener('storage', syncPractice)
+  }, [])
   useEffect(() => {
     if (page === 'listening' && window.location.hash !== '#listening') {
       window.history.replaceState(null, '', '#listening')
@@ -118,7 +194,11 @@ function App() {
   function go(index) {
     if (index < 0 || index >= deck.words.length) return
     audio.stop()
-    updateProgress({ ...progress, index })
+    if (index !== progress.index) audio.warmCard()
+    updateProgress({
+      ...progress, index,
+      visits: { ...progress.visits, [index]: Date.now() },
+    })
     if (page !== 'study') window.scrollTo(0, 0)
     setPage('study')
     setDialog('')
@@ -132,8 +212,19 @@ function App() {
     setPage('study')
   }
   function selectDeck(d) {
+    if (page === 'quiz') pausePractice()
     activateDeck(d)
     setDialog('')
+  }
+  function openQuizWord(deckId, index) {
+    const deck = decks.find((item) => item.id === deckId)
+    if (!deck || !deck.data.words[index]) return
+    if (deckId === id) return go(index)
+    const loaded = loadProgress(deckId, deck.data.words.length)
+    const next = { ...loaded, index, visits: { ...loaded.visits, [index]: Date.now() } }
+    activateDeck(deck)
+    setProgress(next)
+    persist('progress.' + deckId, next)
   }
   function updateDeck(targetId, metadata) {
     let custom
@@ -144,6 +235,8 @@ function App() {
     }
     const target = custom.find((round) => round.id === targetId)
     if (!target) return '找不到這輪字集，請重新開啟字集管理。'
+    if (metadata && target.data.mode === 'gsat5' && metadata.level !== 5)
+      return '學測五級單字的 Level 必須是 5。'
 
     const deleting = metadata === null
     const next = deleting
@@ -158,6 +251,8 @@ function App() {
     setDecks(available)
     if (!available.some((round) => round.id === id)) activateDeck(available[0])
     if (deleting) {
+      const round = pauseRound(practice.round)
+      updatePractice(withoutDeck({ ...practice, round }, targetId))
       try {
         removeDeckProgress(targetId)
       } catch {
@@ -195,6 +290,7 @@ function App() {
     notify('教材已加入本機。')
   }
   function changePage(p) {
+    if (p !== page && page === 'quiz') pausePractice()
     audio.stop()
     if (p !== page) window.scrollTo(0, 0)
     setPage(p)
@@ -205,6 +301,7 @@ function App() {
     setDialog('')
   }
   const titles = {
+    bank: '追加辨析題庫',
     settings: '設定',
     import: '匯入教材',
     index: '本輪單字',
@@ -298,9 +395,23 @@ function App() {
           <Study
             deck={deck}
             deckId={id}
+            practice={practice}
+            updatePractice={updatePractice}
             index={progress.index}
             saved={progress.saved}
             go={go}
+            targeted={targeted}
+            reviewed={progress.reviewed?.includes(progress.index) ?? false}
+            toggleReviewed={() => {
+              const reviewed = progress.reviewed ?? []
+              updateProgress({
+                ...progress,
+                visits: { ...progress.visits, [progress.index]: Date.now() },
+                reviewed: reviewed.includes(progress.index)
+                  ? reviewed.filter((i) => i !== progress.index)
+                  : [...reviewed, progress.index],
+              })
+            }}
             audio={audio}
             persist={persist}
             blocked={!!dialog}
@@ -313,9 +424,14 @@ function App() {
             }}
           />
         )}
-        {page === 'review' && <Summary key={id} deck={deck} audio={audio} />}
+        {page === 'review' && (
+          <Summary key={id} deck={deck} audio={audio} id={id} progress={progress} go={go} />
+        )}
         {page === 'quiz' && (
-          <Quiz key={id} deck={deck} id={id} audio={audio} persist={persist} />
+          <Quiz key={id} deck={deck} id={id} audio={audio} persist={persist}
+            decks={decks} practice={practice} updatePractice={updatePractice}
+            pausePractice={pausePractice}
+            openWord={openQuizWord} openBank={() => setDialog('bank')} />
         )}
         {page === 'listening' && (
           <Suspense fallback={<p className="listening-loading">載入錄音索引…</p>}>
@@ -355,12 +471,15 @@ function App() {
           )}
           {dialog === 'settings' && (
             <Settings
+              quizPrompt={quizPrompt(deck, id, practice)}
               settings={settings}
               audio={audio}
-              supplement={promptSupplement}
+              preset={preset}
+              choosePreset={choosePreset}
+              supplement={supplements[preset]}
               updateSupplement={(text) => {
-                setPromptSupplement(text)
-                return persist('promptSupplement', text)
+                setSupplements({ ...supplements, [preset]: text })
+                return persist(preset === 'gsat5' ? 'gsat5Supplement' : 'promptSupplement', text)
               }}
               update={(next) => {
                 audio.stop()
@@ -369,10 +488,21 @@ function App() {
               }}
             />
           )}
-          {dialog === 'import' && (
+          {(dialog === 'import' || dialog === 'bank') && (
             <Importer
+              bankOnly={dialog === 'bank'}
+              deck={deck}
+              id={id}
+              practice={practice}
+              updatePractice={updatePractice}
+              onBankAdded={(message) => {
+                setDialog('')
+                notify(message)
+              }}
               onImport={importDeck}
-              prompt={promptTemplate.compose(promptSupplement)}
+              preset={preset}
+              choosePreset={choosePreset}
+              prompt={prompts[preset].compose(supplements[preset])}
             />
           )}
           {dialog === 'index' && (

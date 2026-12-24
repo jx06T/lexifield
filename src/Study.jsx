@@ -12,6 +12,8 @@ import {
 } from 'lucide-react'
 import { Listen } from './Speech.jsx'
 import { read } from './library.js'
+import { RelatedWords } from './RelatedWords.jsx'
+import { matchesGoal, scopes, wordChunks } from './goals.js'
 
 const posNames = {
   'n.': '名詞',
@@ -19,7 +21,16 @@ const posNames = {
   'adj.': '形容詞',
   'adv.': '副詞',
 }
-function Translation({ text }) {
+function Translation({ text, chunks }) {
+  if (chunks?.length) {
+    const marked = Array.from(text.matchAll(/【([^】]+)】/g), (match) => match[1])
+    return (
+      <English
+        text={text.replace(/[【】]/g, '')}
+        highlights={[...marked, ...chunks.map((chunk) => chunk.zh)]}
+      />
+    )
+  }
   return text
     .split(/(【[^】]*】)/)
     .map((s, i) =>
@@ -218,16 +229,23 @@ function WordNotes({ deckId, index, persist }) {
 export function Study({
   deck,
   deckId,
+  practice,
+  updatePractice,
   index,
   saved,
   go,
   toggleSaved,
+  targeted,
+  reviewed,
+  toggleReviewed,
   audio,
   persist,
   blocked,
   onReview,
 }) {
   const word = deck.words[index]
+  const notes = targeted ? word.blocks.filter((b) => b.kind === 'note') : []
+  const chunks = targeted ? wordChunks(word) : []
   const scroll = useRef(null)
   const gesture = useRef(null)
   const favorite = saved.includes(index)
@@ -315,8 +333,20 @@ export function Study({
                 )}
               </div>
             )}
-            {word.meaning && <p className="meaning">{word.meaning}</p>}
-            {!!word.labels.length && (
+            {word.meaning && <p className="meaning">
+              {targeted ? <Translation text={word.meaning} /> : word.meaning}
+            </p>}
+            {targeted && (
+              <div className="study-goals">
+                <span className="pos">{scopes[word.goal ?? 'recognition']}</span>
+                {word.spelling && <span className="pos">拼字</span>}
+                {matchesGoal(word, 'important') && <span className="pos">★ 重點字</span>}
+                <button className="review-toggle" aria-pressed={reviewed} onClick={toggleReviewed}>
+                  {reviewed ? '✓ 已複習' : '標為已複習'}
+                </button>
+              </div>
+            )}
+            {!!word.labels.length && !targeted && (
               <p className="source-labels">
                 {word.labels
                   .map((label) =>
@@ -329,6 +359,7 @@ export function Study({
             )}
             <div className="card-body">
               {word.blocks.map((b, i) => {
+                if (targeted && b.kind === 'note') return null
                 const previous = lastKind
                 lastKind = b.kind
                 if (b.kind === 'sense')
@@ -364,7 +395,7 @@ export function Study({
                         </p>
                         {(b.zh || b.pos) && (
                           <p className="zh">
-                            {b.zh && <Translation text={b.zh} />}
+                            {b.zh && <Translation text={b.zh} chunks={b.chunks} />}
                             {b.zh && b.pos && ' '}
                             {b.pos && (
                               <span className="pos example-pos">{b.pos}</span>
@@ -378,6 +409,35 @@ export function Study({
                 )
               })}
             </div>
+            {!!chunks.length && (
+              <section className="core-chunks">
+                <h3 className="block-heading"><TextQuote size={17} />常見語塊</h3>
+                {chunks.map((chunk, i) => (
+                  <div key={i} className="between">
+                    <div><strong lang="en">{chunk.en}</strong> <span>{chunk.zh}</span></div>
+                    <Listen text={chunk.en} audio={audio} />
+                  </div>
+                ))}
+              </section>
+            )}
+            {(notes.length > 0 || word.marks || word.markNote || (targeted && word.labels.length > 0)) && (
+              <details key={'extra:' + deckId + ':' + index} className="extra-notes">
+                <summary>延伸筆記與紙本標記</summary>
+                {notes.map((note, i) => <p key={i} className="notes">{note.text}</p>)}
+                {word.marks && <p className="helper">原始標記 · {word.marks.join('、')}</p>}
+                {!!word.labels.length && <p className="helper">教材標籤 · {word.labels.join('、')}</p>}
+                {word.markNote && <p className="notes">{word.markNote}</p>}
+              </details>
+            )}
+            <RelatedWords
+              key={'related:' + deckId + ':' + index}
+              deckId={deckId}
+              index={index}
+              word={word}
+              practice={practice}
+              updatePractice={updatePractice}
+              audio={audio}
+            />
             <WordNotes
               key={deckId + ':' + index}
               deckId={deckId}

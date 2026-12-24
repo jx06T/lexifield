@@ -1,3 +1,5 @@
+import { normalizeContrast, validateBank } from './contrast.js'
+
 const wordHeading =
   /^(\d+)[.、．)]\s*([A-Za-z][A-Za-z'-]*(?: [A-Za-z][A-Za-z'-]*)*)\s*(.*)$/
 const summaryHeading =
@@ -185,7 +187,14 @@ function required(value, label) {
   if (!result) throw Error('缺少' + label + '。')
   return result
 }
-function normalizeExample(example) {
+function normalizeChunks(value, label) {
+  return list(value, label).map((pair, i) => ({
+    en: required(pair?.en, label + '[' + i + '].en'),
+    zh: required(field(pair?.zh, label).replace(/[【】]/g, ''), label + '[' + i + '].zh'),
+  }))
+}
+
+function normalizeExample(example, label) {
   const source = required(example?.en, '英文例句')
   const marked = Array.from(source.matchAll(/\*\*([^*\n]+)\*\*/g), ([, text]) =>
     text.trim(),
@@ -194,19 +203,26 @@ function normalizeExample(example) {
   const explicit = list(example.highlights, '英文語塊 highlights').map((value) =>
     required(value, '英文語塊'),
   )
-  const highlights = [...new Set([...marked, ...explicit])]
+  const chunks = normalizeChunks(example.chunks, label + ' 例句 chunks')
+  const highlights = [...new Set([...marked, ...explicit, ...chunks.map((c) => c.en)])]
   for (const phrase of highlights) {
     if (!en.includes(phrase))
-      throw Error(`英文例句找不到語塊「${phrase}」。請使用例句中的原文。`)
+      throw Error(`${label} 英文例句找不到語塊「${phrase}」。請使用例句中的原文。`)
   }
   const translation = field(example.zh, '中文翻譯')
   const usage = translation.match(exampleUsage)
+  const zh = usage ? translation.slice(0, usage.index).trimEnd() : translation
+  for (const chunk of chunks) {
+    if (!chunk.zh || !zh.replace(/[【】]/g, '').includes(chunk.zh))
+      throw Error(label + ' 中文翻譯找不到語塊「' + chunk.zh + '」。')
+  }
   return {
     kind: 'example',
     en,
-    zh: usage ? translation.slice(0, usage.index).trimEnd() : translation,
+    zh,
     pos: field(example.pos, '例句詞性') || usage?.[1].trim() || '',
     highlights,
+    ...(chunks.length && { chunks }),
   }
 }
 function isLevel(value) {
@@ -221,31 +237,64 @@ export function normalizeDeck(data) {
   if (!data || !Array.isArray(data.words) || !data.words.length)
     throw Error('教材必須包含至少一筆 words 詞條。')
   const title = field(data.title, '教材名稱') || '我的單字教材'
+  const advanced = data.mode === 'gsat5'
+  if (advanced && data.level !== 5) throw Error('學測五級單字需要 level 為 5。')
+  const batch = field(data.batch, '批次 batch')
+  const scanCount = data.scanCount
+  if (scanCount != null && (!isLevel(scanCount) || scanCount < data.words.length))
+    throw Error('scanCount 必須是正整數，且不得少於匯入的單字數。')
+  const numbers = new Set()
   const words = data.words.map((w, i) => {
     const label = '第 ' + (i + 1) + ' 張卡片'
     const word = required(w?.word, label + '的 word')
+    const number = String(w.number ?? i + 1)
+    if (advanced) {
+      if (
+        (w.number != null && !['string', 'number'].includes(typeof w.number)) ||
+        !/^\d+$/.test(number) || !isLevel(Number(number)) || numbers.has(Number(number))
+      )
+        throw Error(label + ' 的原編號 number 必須是本批唯一的正整數。')
+      numbers.add(Number(number))
+    }
+    if (w.goal != null && !['recognition', 'production'].includes(w.goal))
+      throw Error(label + ' 的 goal 請填 recognition 或 production。')
+    if (w.spelling != null && typeof w.spelling !== 'boolean')
+      throw Error(label + ' 的 spelling 必須是 true 或 false。')
+    const marks = list(w.marks, label + ' 的 marks').map((s) => required(s, label + ' 的標記'))
+    const markNote = field(w.markNote, label + ' 的 markNote')
+    const chunks = normalizeChunks(w.chunks, label + ' 的 chunks')
     const blocks = list(w.blocks, 'blocks').map((b) => {
-      if (b?.kind === 'example') return normalizeExample(b)
+      if (b?.kind === 'example') return normalizeExample(b, label)
       if (!['sense', 'note'].includes(b?.kind))
         throw Error(label + ' 有無法辨識的內容種類。')
       return { kind: b.kind, text: required(b.text, '補充內容') }
     })
     for (const e of list(w.examples, 'examples'))
-      blocks.push(normalizeExample(e))
+      blocks.push(normalizeExample(e, label))
     for (const n of list(w.notes, 'notes'))
       blocks.push({ kind: 'note', text: required(n, '補充內容') })
     return {
-      number: String(w.number ?? i + 1),
+      number,
       word,
       pos: field(w.pos, '詞性'),
-      meaning: field(w.meaning, '詞義'),
+      meaning: advanced ? required(w.meaning, label + '的核心詞義 meaning') : field(w.meaning, '詞義'),
       ipa: field(w.ipa, '音標'),
       labels: list(w.labels, 'labels').map((s) => field(s, '標記')),
       blocks,
+      ...(w.goal != null && { goal: w.goal }),
+      ...((w.spelling != null || marks.includes('底線')) && { spelling: w.spelling ?? true }),
+      ...(marks.length && { marks: [...new Set(marks)] }),
+      ...(markNote && { markNote }),
+      ...(chunks.length && { chunks }),
+      ...normalizeContrast(w, word, label),
     }
   })
+  validateBank(words)
   return {
     title,
+    ...(advanced && { mode: 'gsat5' }),
+    ...(batch && { batch }),
+    ...(scanCount != null && { scanCount }),
     level: isLevel(data.level) ? data.level : levelFromTitle(title),
     range: field(data.range, '範圍'),
     focus: list(data.focus, 'focus').map((s) => field(s, '重點')),
@@ -265,7 +314,7 @@ export function normalizeDeck(data) {
     }),
   }
 }
-export function parseMaterial(input) {
+export function parseMaterial(input, mode = 'standard') {
   const raw = input
     .trim()
     .replace(/^```(?:json|text|markdown)?\s*\n?/i, '')
@@ -281,9 +330,17 @@ export function parseMaterial(input) {
     }
     if (!isLevel(data?.level))
       throw Error('JSON 教材必須提供正整數 level，例如 "level": 4。')
+    if (data.mode != null && !['standard', 'gsat5'].includes(data.mode))
+      throw Error('無法辨識 mode，請使用 gsat5 或省略此欄。')
+    if (mode === 'gsat5' && data.mode == null && data.level === 5) data.mode = 'gsat5'
     return normalizeDeck(data)
   }
-  return normalizeDeck(parseText(raw))
+  const parsed = parseText(raw)
+  if (mode === 'gsat5' && (levelFromTitle(parsed.title) ?? 5) === 5) {
+    parsed.mode = mode
+    parsed.level = 5
+  }
+  return normalizeDeck(parsed)
 }
 
 export const template = {

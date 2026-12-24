@@ -1,53 +1,158 @@
-export function startSpeechWarmup(seconds, onReady) {
-  const AudioContext = window.AudioContext || window.webkitAudioContext
-  if (!AudioContext || !Number.isFinite(seconds) || seconds < 0.1 || seconds > 2)
-    return null
+const idleMilliseconds = 8000
+export const parallelWarmupSeconds = 0.1
+export const cardWarmupSeconds = 0.2
 
-  let context
-  let stop
-  try {
-    context = new AudioContext()
-    const tone = context.createOscillator()
-    const volume = context.createGain()
-    const start = context.currentTime
-    const end = start + seconds
-    tone.frequency.value = 220
-    volume.gain.setValueAtTime(0, start)
-    volume.gain.linearRampToValueAtTime(0.005, start + 0.025)
-    volume.gain.linearRampToValueAtTime(0.0025, start + Math.min(0.11, seconds / 2))
-    volume.gain.setValueAtTime(0.0025, end - 0.025)
-    volume.gain.linearRampToValueAtTime(0, end)
-    tone.connect(volume)
-    volume.connect(context.destination)
-    let pending = true
-    let timeout
+export function usesParallelWarmup({ warmupSeconds, warmupMode }) {
+  return (
+    warmupSeconds === parallelWarmupSeconds &&
+    (warmupMode === undefined || warmupMode === 'parallel')
+  )
+}
 
-    function finish() {
-      if (!pending) return
-      pending = false
-      clearTimeout(timeout)
-      volume.disconnect()
-      onReady()
+export function createSpeechWarmup() {
+  let session
+  let wait
+  let idle
+  let cardContext
+  let cardAudioReady = false
+
+  function closeOutput() {
+    clearTimeout(idle)
+    const previous = session
+    session = null
+    if (!previous) return
+    if (previous.context === cardContext) {
+      previous.stopCue?.()
+      cardContext.suspend().catch(() => {})
+    } else {
+      previous.context.close().catch(() => {})
     }
-
-    // Keep the output open while the speech engine takes over.
-    stop = () => {
-      pending = false
-      clearTimeout(timeout)
-      tone.onended = null
-      context.close().catch(() => {})
-    }
-
-    tone.onended = finish
-    tone.start(start)
-    tone.stop(end)
-    const resumed = context.resume()
-    timeout = setTimeout(finish, seconds * 1000 + 500)
-    resumed.catch(finish)
-    return stop
-  } catch {
-    if (stop) stop()
-    else context?.close().catch(() => {})
-    return null
   }
+
+  function holdOutput() {
+    clearTimeout(idle)
+    idle = setTimeout(closeOutput, idleMilliseconds)
+  }
+
+  function end() {
+    clearTimeout(wait)
+    if (session?.holdAfterSpeech) holdOutput()
+    else closeOutput()
+  }
+
+  function reset() {
+    clearTimeout(wait)
+    const reusable = cardContext
+    cardContext = null
+    cardAudioReady = false
+    if (reusable && session?.context !== reusable) reusable.close().catch(() => {})
+    closeOutput()
+  }
+
+  function prepareCardAudio() {
+    const AudioContext = window.AudioContext || window.webkitAudioContext
+    if (!AudioContext || document.hidden || session || cardAudioReady) return
+    try {
+      const context = cardContext ??= new AudioContext()
+      context.resume().then(() => {
+        if (cardContext !== context) return
+        cardAudioReady = true
+        if (session?.context !== context) context.suspend().catch(() => {})
+      }).catch(() => {})
+    } catch {
+      // If this gesture cannot enable audio, the next card or speech button can retry.
+    }
+  }
+
+  function waitForCue(output, onReady) {
+    if (!onReady) {
+      holdOutput()
+      return false
+    }
+    const remaining = output.readyAt - performance.now()
+    if (remaining <= 0) {
+      output.holdAfterSpeech = true
+      return false
+    }
+    // Bound speech delay by wall time even when the device stalls the audio clock.
+    wait = setTimeout(() => {
+      output.holdAfterSpeech = true
+      onReady()
+    }, remaining)
+    return true
+  }
+
+  function start(seconds, onReady, forCard = false) {
+    const clickedAt = performance.now()
+    clearTimeout(wait)
+    clearTimeout(idle)
+    const AudioContext = window.AudioContext || window.webkitAudioContext
+    if (
+      !AudioContext ||
+      !Number.isFinite(seconds) ||
+      seconds < 0.1 ||
+      seconds > 2 ||
+      document.hidden
+    ) {
+      closeOutput()
+      return false
+    }
+
+    if (
+      session?.holdAfterSpeech &&
+      session.context.state === 'running' &&
+      session.seconds === seconds &&
+      forCard === (session.context === cardContext)
+    )
+      return waitForCue(session, onReady)
+
+    closeOutput()
+    try {
+      const context = forCard ? (cardContext ??= new AudioContext()) : new AudioContext()
+      const output = {
+        context,
+        seconds,
+        readyAt: (forCard ? performance.now() : clickedAt) + seconds * 1000,
+        holdAfterSpeech: forCard,
+      }
+      session = output
+      const tone = context.createOscillator()
+      const volume = context.createGain()
+      const now = context.currentTime
+      const endOfCue = now + seconds
+      tone.frequency.value = 220
+      volume.gain.setValueAtTime(0, now)
+      volume.gain.linearRampToValueAtTime(0.005, now + 0.025)
+      volume.gain.linearRampToValueAtTime(
+        0.0025,
+        now + Math.min(0.11, seconds / 2),
+      )
+      volume.gain.setValueAtTime(0.0025, endOfCue - 0.025)
+      const keepOutputOpen = forCard || onReady
+      volume.gain.linearRampToValueAtTime(keepOutputOpen ? 0.0003 : 0, endOfCue)
+      tone.connect(volume)
+      volume.connect(context.destination)
+      tone.start(now)
+      output.stopCue = () => {
+        tone.stop()
+        tone.disconnect()
+        volume.disconnect()
+      }
+      context.resume().then(() => {
+        if (forCard && cardContext === context) cardAudioReady = true
+      }).catch(() => {
+        if (session === output) closeOutput()
+      })
+      if (!keepOutputOpen) {
+        tone.stop(endOfCue)
+        return false
+      }
+      return waitForCue(output, onReady)
+    } catch {
+      reset()
+      return false
+    }
+  }
+
+  return { start, end, reset, closeOutput, prepareCardAudio }
 }

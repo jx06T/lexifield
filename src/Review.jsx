@@ -1,16 +1,22 @@
 import { useState } from 'react'
 import { BookMarked, ChevronDown, Eye } from 'lucide-react'
 import { Listen } from './Speech.jsx'
+import { hasGoals } from './goals.js'
+import { BatchReview } from './BatchReview.jsx'
 
-export function Summary({ deck, audio }) {
+export function Summary({ deck, audio, id, progress, go }) {
   const [revealed, setRevealed] = useState([])
   const sections = deck.sections
+  const targeted = hasGoals(deck)
   return (
     <section className="workspace-page">
       <div className="page-heading">
         <BookMarked />
         <h2>本輪總整理</h2>
       </div>
+      {targeted && (
+        <BatchReview deck={deck} id={id} audio={audio} progress={progress} go={go} />
+      )}
       {!!deck.focus.length && (
         <div className="focus-panel">
           <h3>本輪學習重點</h3>
@@ -80,7 +86,7 @@ export function Summary({ deck, audio }) {
           ))}
         </details>
       )}
-      {!sections.length && !deck.phrases.length && (
+      {!targeted && !sections.length && !deck.phrases.length && (
         <div className="summary-group">
           <h3>單字一覽</h3>
           {deck.words.map((w, i) => (

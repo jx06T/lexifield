@@ -5,6 +5,9 @@ function DeckEditor({ round, onBack, onSave, onDelete }) {
   const [title, setTitle] = useState(round.data.title)
   const [level, setLevel] = useState(String(round.data.level ?? ''))
   const [range, setRange] = useState(round.data.range)
+  const [batch, setBatch] = useState(round.data.batch ?? '')
+  const [scanCount, setScanCount] = useState(String(round.data.scanCount ?? ''))
+  const trackBatch = round.data.mode === 'gsat5' || round.data.batch || round.data.scanCount
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState('')
   const heading = useRef(null)
@@ -22,7 +25,17 @@ function DeckEditor({ round, onBack, onSave, onDelete }) {
       setError('Level 必須是正整數。')
       return
     }
-    setError(onSave({ title: title.trim(), level: value, range: range.trim() }))
+    const metadata = { title: title.trim(), level: value, range: range.trim() }
+    if (trackBatch) {
+      const count = scanCount === '' ? undefined : Number(scanCount)
+      if (count != null && (!Number.isSafeInteger(count) || count < round.data.words.length)) {
+        setError('掃描總數必須是整數，且不得少於已匯入的單字數。')
+        return
+      }
+      metadata.batch = batch.trim()
+      metadata.scanCount = count
+    }
+    setError(onSave(metadata))
   }
 
   if (confirmDelete) {
@@ -78,6 +91,7 @@ function DeckEditor({ round, onBack, onSave, onDelete }) {
             step="1"
             required={round.data.level !== null}
             value={level}
+            disabled={round.data.mode === 'gsat5'}
             onChange={(event) => setLevel(event.target.value)}
           />
         </label>
@@ -91,6 +105,30 @@ function DeckEditor({ round, onBack, onSave, onDelete }) {
           />
         </label>
       </div>
+      {trackBatch && (
+        <div className="deck-editor-fields">
+          <label>
+            批次名稱
+            <input
+              className="text-field"
+              value={batch}
+              onChange={(event) => setBatch(event.target.value)}
+            />
+          </label>
+          <label>
+            原始掃描總數
+            <input
+              className="text-field"
+              type="number"
+              min={round.data.words.length}
+              step="1"
+              inputMode="numeric"
+              value={scanCount}
+              onChange={(event) => setScanCount(event.target.value)}
+            />
+          </label>
+        </div>
+      )}
       {error && (
         <p className="error" role="alert">{error}</p>
       )}
@@ -181,6 +219,8 @@ export function DeckManager({
                   <span>
                     <b>{deck.data.title}</b>
                     <small>
+                      {deck.data.batch && `${deck.data.batch} · `}
+                      {deck.data.scanCount && `掃描 ${deck.data.scanCount} · `}
                       {deck.data.words.length} 個單字
                       {deck.data.range && ` · ${deck.data.range}`}
                       {deck.id === 'sample' && ' · 範例'}
