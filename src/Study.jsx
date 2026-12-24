@@ -5,12 +5,16 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  EyeOff,
   List,
   NotebookPen,
   Search,
+  Check,
+  SlidersHorizontal,
   TextQuote,
 } from 'lucide-react'
 import { Listen } from './Speech.jsx'
+import { cardMarks, filterCards } from './cardFilter.js'
 import { read } from './library.js'
 import { RelatedWords } from './RelatedWords.jsx'
 import { matchesGoal, scopes, wordChunks } from './goals.js'
@@ -95,7 +99,47 @@ function WordHeading({ word, audio }) {
   )
 }
 
-export function IndexList({ deck, index, saved, onSelect }) {
+export function CardFilter({ deck, marks, apply }) {
+  const [selected, setSelected] = useState(marks)
+  const counts = new Map()
+  for (const word of deck.words) {
+    for (const mark of cardMarks(word)) counts.set(mark, (counts.get(mark) ?? 0) + 1)
+  }
+  const rows = filterCards(deck.words, selected)
+  function toggle(mark) {
+    setSelected(selected.includes(mark) ? selected.filter((m) => m !== mark) : [...selected, mark])
+  }
+  return (
+    <form className="dialog-body card-filter" onSubmit={(event) => {
+      event.preventDefault()
+      apply(selected, rows)
+    }}>
+      <p className="filter-deck">{deck.title}</p>
+      {counts.size ? <>
+        <p className="helper">可複選，符合任一記號就會顯示。</p>
+        <div className="mark-choices" role="group" aria-label="本字集的記號">
+          {[...counts].map(([mark, count]) => (
+            <button type="button" key={mark} aria-pressed={selected.includes(mark)}
+              onClick={() => toggle(mark)}>
+              {selected.includes(mark) && <Check size={15} />}
+              {mark === '星號' ? '★ 星號' : mark}
+              <span>{count}</span>
+            </button>
+          ))}
+        </div>
+        <p role="status" className="card-matches">
+          符合 {rows.length} / {deck.words.length} 張單字卡
+        </p>
+        <div className="dialog-actions">
+          <button className="secondary" type="button" onClick={() => apply([])}>清除篩選</button>
+          <button className="primary">套用篩選</button>
+        </div>
+      </> : <p className="helper">這個字集沒有記號。</p>}
+    </form>
+  )
+}
+
+export function IndexList({ cards, index, saved, onSelect, filtered, openFilter }) {
   const [query, setQuery] = useState('')
   const [onlySaved, setOnlySaved] = useState(false)
   const listRef = useRef(null)
@@ -109,12 +153,11 @@ export function IndexList({ deck, index, saved, onSelect }) {
           list.scrollTop + list.clientHeight)
     )
       list.scrollTop = current.offsetTop
-  }, [index])
-  const rows = deck.words
-    .map((w, i) => ({ w, i }))
+  }, [index, cards])
+  const rows = cards
     .filter(
-      ({ w, i }) =>
-        (!onlySaved || saved.includes(i)) &&
+      ({ word: w, index }) =>
+        (!onlySaved || saved.includes(index)) &&
         (w.word + ' ' + w.meaning + ' ' + w.number)
           .toLowerCase()
           .includes(query.trim().toLowerCase()),
@@ -126,7 +169,10 @@ export function IndexList({ deck, index, saved, onSelect }) {
           <List size={20} />
         </span>
         <h2>單字索引</h2>
-        <span className="count-chip">{deck.words.length}</span>
+        <span className="count-chip">{rows.length}</span>
+        <button className="index-filter" aria-pressed={filtered} onClick={openFilter}>
+          <SlidersHorizontal size={14} />篩選
+        </button>
       </div>
       <div className="search-box">
         <Search size={16} />
@@ -149,11 +195,11 @@ export function IndexList({ deck, index, saved, onSelect }) {
           onClick={() => setOnlySaved(true)}
         >
           <Bookmark size={13} />
-          已收藏 {saved.length}
+          已收藏 {cards.filter((row) => saved.includes(row.index)).length}
         </button>
       </div>
       <div className="index-scroll" ref={listRef}>
-        {rows.map(({ w, i }) => (
+        {rows.map(({ word: w, index: i }) => (
           <button
             key={i}
             aria-current={i === index}
@@ -178,6 +224,21 @@ export function IndexList({ deck, index, saved, onSelect }) {
     </section>
   )
 }
+function CardMeaning({ hidden, children }) {
+  const [revealed, setRevealed] = useState(false)
+  if (!hidden) return <p className="meaning">{children}</p>
+  return (
+    <button
+      className="meaning reveal-meaning"
+      aria-expanded={revealed}
+      title={revealed ? '點一下再遮住中文' : '點一下顯示中文'}
+      onClick={() => setRevealed(!revealed)}
+    >
+      {revealed ? children : <span>點一下顯示中文</span>}
+    </button>
+  )
+}
+
 function WordNotes({ deckId, index, persist }) {
   const field = useId()
   const storageKey = 'notes.' + deckId
@@ -231,9 +292,7 @@ export function Study({
   deckId,
   practice,
   updatePractice,
-  index,
-  saved,
-  go,
+  cardIndex,
   toggleSaved,
   targeted,
   reviewed,
@@ -243,12 +302,25 @@ export function Study({
   blocked,
   onReview,
 }) {
+  const { cards, index, saved, onSelect, filtered, openFilter } = cardIndex
+  const position = cards.findIndex((row) => row.index === index)
+  const last = position === cards.length - 1
+  function go(at) {
+    if (cards[at]) onSelect(cards[at].index)
+  }
   const word = deck.words[index]
   const notes = targeted ? word.blocks.filter((b) => b.kind === 'note') : []
   const chunks = targeted ? wordChunks(word) : []
   const scroll = useRef(null)
   const gesture = useRef(null)
   const favorite = saved.includes(index)
+  const [hideMeaning, setHideMeaning] = useState(() => {
+    try {
+      return read('hideMeaning', false) === true
+    } catch {
+      return false
+    }
+  })
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = 0
   }, [index, deck])
@@ -264,12 +336,12 @@ export function Study({
         return
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault()
-        go(index + (e.key === 'ArrowRight' ? 1 : -1))
+        go(position + (e.key === 'ArrowRight' ? 1 : -1))
       }
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
-  }, [go, index, blocked])
+  }, [go, position, blocked])
   function touchEnd(e) {
     const start = gesture.current
     gesture.current = null
@@ -277,7 +349,7 @@ export function Study({
     const dx = e.changedTouches[0].clientX - start.x,
       dy = e.changedTouches[0].clientY - start.y
     if (Math.abs(dx) > 55 && Math.abs(dx) > 1.6 * Math.abs(dy))
-      go(index + (dx < 0 ? 1 : -1))
+      go(position + (dx < 0 ? 1 : -1))
   }
   let lastKind = ''
   return (
@@ -307,20 +379,37 @@ export function Study({
             }}
           >
             <div className="card-top">
-              <span className="number-label">
+              <button className="number-label" aria-label="依記號篩選單字卡"
+                aria-pressed={filtered} onClick={openFilter}>
                 <span />
                 {deck.level === null
                   ? `WORD ${word.number}`
                   : `LEVEL ${deck.level} · ${word.number}`}
-              </span>
-              <button
-                className={'save ' + (favorite ? 'on' : '')}
-                aria-pressed={favorite}
-                onClick={toggleSaved}
-              >
-                <Bookmark size={16} fill={favorite ? 'currentColor' : 'none'} />
-                {favorite ? '已收藏' : '收藏'}
+                <SlidersHorizontal size={14} />篩選
               </button>
+              <div className="card-actions">
+                <button
+                  className={'save meaning-mode' + (hideMeaning ? ' on' : '')}
+                  aria-label="先隱藏中文詞義"
+                  aria-pressed={hideMeaning}
+                  title={hideMeaning ? '每張卡直接顯示中文' : '先隱藏中文，點一下再顯示'}
+                  onClick={() => {
+                    setHideMeaning(!hideMeaning)
+                    persist('hideMeaning', !hideMeaning)
+                  }}
+                >
+                  <EyeOff size={16} /><span>遮中文</span>
+                </button>
+                <button
+                  className={'save ' + (favorite ? 'on' : '')}
+                  aria-label={favorite ? '已收藏' : '收藏'}
+                  aria-pressed={favorite}
+                  onClick={toggleSaved}
+                >
+                  <Bookmark size={16} fill={favorite ? 'currentColor' : 'none'} />
+                  <span>{favorite ? '已收藏' : '收藏'}</span>
+                </button>
+              </div>
             </div>
             <WordHeading word={word.word} audio={audio} />
             {(word.ipa || word.pos) && (
@@ -333,9 +422,11 @@ export function Study({
                 )}
               </div>
             )}
-            {word.meaning && <p className="meaning">
-              {targeted ? <Translation text={word.meaning} /> : word.meaning}
-            </p>}
+            {word.meaning && (
+              <CardMeaning key={deckId + ':' + index + ':' + hideMeaning} hidden={hideMeaning}>
+                {targeted ? <Translation text={word.meaning} /> : word.meaning}
+              </CardMeaning>
+            )}
             {targeted && (
               <div className="study-goals">
                 <span className="pos">{scopes[word.goal ?? 'recognition']}</span>
@@ -448,37 +539,35 @@ export function Study({
           <div className="card-controls">
             <button
               className="secondary"
-              disabled={index === 0}
-              onClick={() => go(index - 1)}
+              disabled={position === 0}
+              onClick={() => go(position - 1)}
             >
               <ChevronLeft size={17} />
               上一張
             </button>
             <div className="position">
               <span>
-                <b>{String(index + 1).padStart(2, '0')}</b> /{' '}
-                {String(deck.words.length).padStart(2, '0')}
+                <b>{String(position + 1).padStart(2, '0')}</b> /{' '}
+                {String(cards.length).padStart(2, '0')}
               </span>
               <progress
                 aria-label="教材閱讀位置"
-                value={index + 1}
-                max={deck.words.length}
+                value={position + 1}
+                max={cards.length}
               />
             </div>
             <button
               className="primary"
-              onClick={() =>
-                index + 1 === deck.words.length ? onReview() : go(index + 1)
-              }
+              onClick={last ? (filtered ? openFilter : onReview) : () => go(position + 1)}
             >
-              {index + 1 === deck.words.length ? '看總整理' : '下一張'}
+              {last ? (filtered ? '重選記號' : '看總整理') : '下一張'}
               <ChevronRight size={17} />
             </button>
           </div>
         </article>
       </div>
       <aside className="desktop-index">
-        <IndexList deck={deck} index={index} saved={saved} onSelect={go} />
+        <IndexList {...cardIndex} />
       </aside>
     </div>
   )

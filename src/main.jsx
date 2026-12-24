@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
@@ -36,7 +36,8 @@ import gsatExample from './data/gsat5-example.json'
 import { hasGoals } from './goals.js'
 import { blankPractice, pauseRound, withoutDeck } from './contrast.js'
 import { quizPrompt } from './contrastPrompt.js'
-import { IndexList, Study } from './Study.jsx'
+import { filterCards } from './cardFilter.js'
+import { CardFilter, IndexList, Study } from './Study.jsx'
 import { Summary } from './Review.jsx'
 import { useSpeech } from './Speech.jsx'
 import './styles.css'
@@ -89,6 +90,8 @@ function App() {
   const [progress, setProgress] = useState(() =>
     loadProgress(id, deck.words.length),
   )
+  const [marks, setMarks] = useState([])
+  const cards = useMemo(() => filterCards(deck.words, marks), [deck, marks])
   const [settings, setSettings] = useState(initial.settings)
   const [preset, setPreset] = useState(() =>
     loadPromptValue('promptPreset', '') === 'gsat5' ? 'gsat5' : 'standard',
@@ -203,7 +206,19 @@ function App() {
     setPage('study')
     setDialog('')
   }
+  function applyMarks(selected, rows) {
+    setMarks(selected)
+    if (!selected.length) return setDialog('')
+    if (page === 'quiz') pausePractice()
+    const current = rows.find((row) => row.index === progress.index)
+    go((current ?? rows[0]).index)
+  }
+  const cardIndex = {
+    cards, index: progress.index, saved: progress.saved, onSelect: go,
+    filtered: !!marks.length, openFilter: () => setDialog('filter'),
+  }
   function activateDeck(d) {
+    setMarks([])
     audio.stop()
     setId(d.id)
     persist('active', d.id)
@@ -290,6 +305,7 @@ function App() {
     notify('教材已加入本機。')
   }
   function changePage(p) {
+    if (p !== 'study') setMarks([])
     if (p !== page && page === 'quiz') pausePractice()
     audio.stop()
     if (p !== page) window.scrollTo(0, 0)
@@ -305,6 +321,7 @@ function App() {
     settings: '設定',
     import: '匯入教材',
     index: '本輪單字',
+    filter: '依記號篩選單字卡',
     decks: '字集管理',
     menu: '學習選單',
   }
@@ -365,12 +382,12 @@ function App() {
             <div className="cover-meta">
               <span>
                 <Layers2 size={16} />
-                {deck.words.length} 個單字
+                {marks.length ? cards.length + ' / ' + deck.words.length + ' 張' : deck.words.length + ' 個單字'}
               </span>
-              {deck.range && (
+              {(marks.length > 0 || deck.range) && (
                 <>
                   <i />
-                  <span>編號 {deck.range}</span>
+                  <span>{marks.length ? marks.join('、') : '編號 ' + deck.range}</span>
                 </>
               )}
             </div>
@@ -397,9 +414,7 @@ function App() {
             deckId={id}
             practice={practice}
             updatePractice={updatePractice}
-            index={progress.index}
-            saved={progress.saved}
-            go={go}
+            cardIndex={cardIndex}
             targeted={targeted}
             reviewed={progress.reviewed?.includes(progress.index) ?? false}
             toggleReviewed={() => {
@@ -505,14 +520,10 @@ function App() {
               prompt={prompts[preset].compose(supplements[preset])}
             />
           )}
-          {dialog === 'index' && (
-            <IndexList
-              deck={deck}
-              index={progress.index}
-              saved={progress.saved}
-              onSelect={go}
-            />
+          {dialog === 'filter' && (
+            <CardFilter deck={deck} marks={marks} apply={applyMarks} />
           )}
+          {dialog === 'index' && <IndexList {...cardIndex} />}
           {dialog === 'decks' && (
             <DeckManager
               decks={decks}
